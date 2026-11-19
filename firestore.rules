@@ -218,7 +218,7 @@ service cloud.firestore {
 
     function isPlanNode(d) {
       return d.keys().hasOnly(['kind', 'title', 'notes', 'status', 'priority', 'startAt', 'endAt', 'dueAt', 'createdAt', 'updatedAt',
-                               'source', 'calendarId', 'eventId', 'link'])
+                               'source', 'calendarId', 'eventId', 'link', 'color'])
         && d.kind in ['goal', 'project', 'milestone', 'feature', 'task', 'subtask', 'session', 'event', 'decision', 'note']
         && isText(d.title, 500)
         && isText(d.get('notes', ''), 20000)
@@ -230,7 +230,9 @@ service cloud.firestore {
         && d.get('source', null) in [null, 'calendar']
         && (d.get('calendarId', null) == null || isText(d.calendarId, 1024))
         && (d.get('eventId', null) == null || isText(d.eventId, 1024))
-        && (d.get('link', null) == null || isText(d.link, 2048));
+        && (d.get('link', null) == null || isText(d.link, 2048))
+        // The calendar's colour for a mirrored event: '#rrggbb'.
+        && (d.get('color', null) == null || (d.color is string && d.color.matches('^#[0-9a-fA-F]{6}$')));
     }
 
     function isPlanLink(d) {
@@ -243,7 +245,7 @@ service cloud.firestore {
     }
 
     function isPlanCanvas(d) {
-      return d.keys().hasOnly(['name', 'kind', 'order', 'viewX', 'viewY', 'viewScale', 'pxPerHour', 'showAllTimed', 'createdAt', 'updatedAt'])
+      return d.keys().hasOnly(['name', 'kind', 'order', 'viewX', 'viewY', 'viewScale', 'pxPerHour', 'showAllTimed', 'vertical', 'createdAt', 'updatedAt'])
         && isShortString(d.name, 80)
         && d.kind in ['flow', 'timescale']
         && d.get('order', 0) is number
@@ -251,6 +253,7 @@ service cloud.firestore {
         && d.get('viewScale', 1) is number && d.get('viewScale', 1) > 0
         && d.get('pxPerHour', 60) is number && d.get('pxPerHour', 60) > 0
         && d.get('showAllTimed', true) is bool
+        && d.get('vertical', false) is bool
         && isOptionalTime(d, 'createdAt') && isOptionalTime(d, 'updatedAt');
     }
 

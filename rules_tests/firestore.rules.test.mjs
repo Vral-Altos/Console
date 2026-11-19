@@ -371,6 +371,9 @@ describe('TUCSON plan', () => {
     await assertSucceeds(updateDoc(doc(db, 'tucson_plan_placements/c__a'), { w: 400, h: 120 }));
     // Undo restores earlier states, old createdAt included.
     await assertSucceeds(setDoc(doc(db, 'tucson_plan_nodes/b'), node({ createdAt: new Date('2026-01-01') })));
+    // A mirrored event's calendar colour; a vertical timescale.
+    await assertSucceeds(setDoc(doc(db, 'tucson_plan_nodes/g'), node({ source: 'calendar', calendarId: 'primary', eventId: 'e', color: '#16a765' })));
+    await assertSucceeds(setDoc(doc(db, 'tucson_plan_canvases/v'), canvas({ kind: 'timescale', vertical: true })));
     await assertSucceeds(getDocs(collection(db, 'tucson_plan_nodes')));
     for (const p of ['tucson_plan_nodes/a', 'tucson_plan_links/l', 'tucson_plan_canvases/c', 'tucson_plan_placements/c__a']) {
       await assertSucceeds(deleteDoc(doc(db, p)));
@@ -389,6 +392,8 @@ describe('TUCSON plan', () => {
     await assertFails(setDoc(doc(db, 'tucson_plan_canvases/c'), canvas({ kind: 'kanban' })));
     await assertFails(setDoc(doc(db, 'tucson_plan_canvases/c'), canvas({ name: '' })));
     await assertFails(setDoc(doc(db, 'tucson_plan_canvases/c'), canvas({ viewScale: 0 })));
+    await assertFails(setDoc(doc(db, 'tucson_plan_nodes/a'), node({ color: 'green' })));
+    await assertFails(setDoc(doc(db, 'tucson_plan_canvases/c'), canvas({ vertical: 'yes' })));
     await assertFails(setDoc(doc(db, 'tucson_plan_placements/c__b'), { canvasId: 'c', nodeId: 'a', x: 0, y: 0 }));
     await assertFails(setDoc(doc(db, 'tucson_plan_placements/c__a'), { canvasId: 'c', nodeId: 'a', x: '0', y: 0 }));
     await assertFails(setDoc(doc(db, 'tucson_plan_placements/c__a'), { canvasId: 'c', nodeId: 'a', x: 0, y: 0, w: 10 }));
