@@ -52,6 +52,8 @@ beforeEach(async () => {
     await setDoc(doc(db, 'threads/closed'), { agent: 'genie', title: 'C', closed: true });
     await setDoc(doc(db, 'messages/m1'), { threadId: 't1', role: 'agent', text: 'reply' });
     await setDoc(doc(db, 'status/mac'), { host: 'mac' });
+    await setDoc(doc(db, 'browsers/mac-b1'), { host: 'mac', title: 'E2E' });
+    await setDoc(doc(db, 'browser_frames/mac-b1'), { host: 'mac', frame: '' });
     await setDoc(doc(db, 'agent_mesh/state'), { json: '{}' });
     await setDoc(doc(db, 'agent_commands/genie'), { commands: ['compact'] });
     await setDoc(doc(db, 'autobench/latest'), { nav: 1 });
@@ -437,5 +439,47 @@ describe('encephalon', () => {
     await assertSucceeds(getDoc(doc(owner(), 'encephalon/plan')));
     await assertFails(setDoc(doc(owner(), 'encephalon/plan'), { source: 'plan', entries: [] }));
     await assertFails(getDoc(doc(stranger(), 'encephalon/plan')));
+  });
+});
+
+describe('browser live view', () => {
+  const soon = (s) => new Date(Date.now() + s * 1000);
+  test('the operator reads the list and the frames', async () => {
+    await assertSucceeds(getDoc(doc(owner(), 'browsers/mac-b1')));
+    await assertSucceeds(getDoc(doc(owner(), 'browser_frames/mac-b1')));
+    await assertFails(getDoc(doc(stranger(), 'browsers/mac-b1')));
+    await assertFails(getDoc(doc(otherAccount(), 'browser_frames/mac-b1')));
+  });
+  test('the operator only keeps watchUntil, a little ahead', async () => {
+    await assertSucceeds(updateDoc(doc(owner(), 'browsers/mac-b1'), { watchUntil: soon(30) }));
+    await assertFails(updateDoc(doc(owner(), 'browsers/mac-b1'), { watchUntil: soon(3600) }));
+    await assertFails(updateDoc(doc(owner(), 'browsers/mac-b1'), { watchUntil: 'later' }));
+    await assertFails(updateDoc(doc(owner(), 'browsers/mac-b1'), { watchUntil: soon(30), title: 'x' }));
+    await assertFails(updateDoc(doc(stranger(), 'browsers/mac-b1'), { watchUntil: soon(30) }));
+    await assertFails(setDoc(doc(owner(), 'browsers/new'), { watchUntil: soon(30) }));
+    await assertFails(setDoc(doc(owner(), 'browser_frames/mac-b1'), { frame: 'x' }));
+    await assertFails(deleteDoc(doc(owner(), 'browsers/mac-b1')));
+  });
+});
+
+describe('port forwards', () => {
+  const ask = (extra = {}) => ({ host: 'mac', port: 5057, want: true, requestedAt: serverTimestamp(), ...extra });
+  test('the operator asks for a host\'s port, and turns it off', async () => {
+    await assertSucceeds(setDoc(doc(owner(), 'forwards/mac-5057'), ask()));
+    await assertSucceeds(setDoc(doc(owner(), 'forwards/devstation-atlas-3000'), ask({ host: 'devstation-atlas', port: 3000 })));
+    await assertSucceeds(updateDoc(doc(owner(), 'forwards/mac-5057'), { want: false, requestedAt: serverTimestamp() }));
+    await assertSucceeds(getDoc(doc(owner(), 'forwards/mac-5057')));
+  });
+  test('only well-formed requests, and never the worker\'s fields', async () => {
+    await assertFails(setDoc(doc(owner(), 'forwards/mac-5058'), ask()));              // id is not host-port
+    await assertFails(setDoc(doc(owner(), 'forwards/evil-5057'), ask({ host: 'evil' })));
+    await assertFails(setDoc(doc(owner(), 'forwards/mac-0'), ask({ port: 0 })));
+    await assertFails(setDoc(doc(owner(), 'forwards/mac-5057'), ask({ port: '5057' })));
+    await assertFails(setDoc(doc(owner(), 'forwards/mac-5057'), ask({ state: 'on' })));
+    await assertFails(setDoc(doc(stranger(), 'forwards/mac-5057'), ask()));
+    await assertSucceeds(setDoc(doc(owner(), 'forwards/mac-5057'), ask()));
+    await assertFails(updateDoc(doc(owner(), 'forwards/mac-5057'), { url: 'https://evil/' }));
+    await assertFails(updateDoc(doc(owner(), 'forwards/mac-5057'), { want: false, requestedAt: serverTimestamp(), port: 1 }));
+    await assertFails(getDoc(doc(stranger(), 'forwards/mac-5057')));
   });
 });

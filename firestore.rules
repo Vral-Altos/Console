@@ -130,6 +130,38 @@ service cloud.firestore {
     match /devstations/{id} {
       allow read: if isOwner();
     }
+    // The shared VA browser's live view (agent_mesh BrowserRelay): listed
+    // and framed by the host's worker (admin); Genie only reads, and keeps
+    // `watchUntil` (at most two minutes ahead) while it shows the frames.
+    match /browsers/{id} {
+      allow read: if isOwner();
+      allow update: if isOwner()
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['watchUntil'])
+        && request.resource.data.watchUntil is timestamp
+        && request.resource.data.watchUntil < request.time + duration.value(2, 'm');
+    }
+    match /browser_frames/{id} {
+      allow read: if isOwner();
+    }
+    // Port forwarding to the operator's devices (agent_mesh PortForwarder):
+    // Genie asks for a host's port (`want`); the host's worker serves it on
+    // the tailnet and writes back state / url / error (admin).
+    match /forwards/{id} {
+      allow read: if isOwner();
+      allow create: if isOwner()
+        && request.resource.data.keys().hasOnly(['host', 'port', 'want', 'requestedAt'])
+        && request.resource.data.host is string
+        && request.resource.data.host.matches('^(mac|devstation-[a-z0-9-]{1,40})$')
+        && request.resource.data.port is int
+        && request.resource.data.port >= 1 && request.resource.data.port <= 65535
+        && id == request.resource.data.host + '-' + string(request.resource.data.port)
+        && request.resource.data.want is bool
+        && request.resource.data.requestedAt == request.time;
+      allow update: if isOwner()
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['want', 'requestedAt'])
+        && request.resource.data.want is bool
+        && request.resource.data.requestedAt == request.time;
+    }
     match /stats/{doc} {
       allow read: if isOwner();
     }

@@ -3,6 +3,11 @@ sign-in gate, Overview live data, Projects, System, Logs, the link to Genie
 (the chat lives there: apps/genie/e2e), phone layout."""
 import re, sys
 from playwright.sync_api import sync_playwright, expect
+# The shared VA browser (meshes/agent_mesh/python/va_browser.py): watchable live in Genie.
+from pathlib import Path as _Path
+sys.path.insert(0, next(str(p / 'meshes/agent_mesh/python') for p in _Path(__file__).resolve().parents
+                        if (p / 'meshes/agent_mesh/python').is_dir()))
+from va_browser import launch as va_launch  # noqa: E402
 
 URL = 'http://localhost:5055/'
 OUT = sys.argv[1]
@@ -33,7 +38,7 @@ def tab(page, name):
     page.wait_for_timeout(700)
 
 with sync_playwright() as pw:
-    b = pw.chromium.launch()
+    b = va_launch(pw, title='Console E2E')
     ctx = b.new_context(viewport={'width': 1440, 'height': 900})
     page = ctx.new_page()
     errors = []
