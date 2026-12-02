@@ -66,6 +66,8 @@ beforeEach(async () => {
     await setDoc(doc(db, 'messages/q1'), { threadId: 't1', role: 'operator', text: 'q', status: 'queued' });
     await setDoc(doc(db, 'messages/r1'), { threadId: 't1', role: 'operator', text: 'r', status: 'running' });
     await setDoc(doc(db, 'messages/d1'), { threadId: 't1', role: 'operator', text: 'd', status: 'done' });
+    await setDoc(doc(db, 'messages/g1'), { threadId: 't1', role: 'agent', from: 'genie', text: 'go', status: 'running' });
+    await setDoc(doc(db, 'code_repos/mac'), { repos: ['/r/app'] });
     await setDoc(doc(db, 'stats/usage'), { turns: 1 });
     await setDoc(doc(db, 'usage_days/2026-11-04'), { turns: 1 });
     await setDoc(doc(db, 'billing/current'), { costAmount: 1 });
@@ -172,6 +174,18 @@ describe('threads', () => {
     await assertFails(updateDoc(doc(stranger(), 'threads/t1'), { project: 'EOS' }));
   });
 
+  test('the operator starts a code session in a repository; malformed ones are refused', async () => {
+    const code = (extra = {}) => thread({ agent: 'code', kind: 'code', cwd: '/Users/op/Repos/app', folder: 'area/code', ...extra });
+    await assertSucceeds(setDoc(doc(owner(), 'threads/c1'), code()));
+    await assertFails(setDoc(doc(owner(), 'threads/c2'), code({ kind: 'other' })));
+    await assertFails(setDoc(doc(owner(), 'threads/c3'), code({ agent: 'genie' })));
+    await assertFails(setDoc(doc(owner(), 'threads/c4'), code({ cwd: 'relative/path' })));
+    await assertFails(setDoc(doc(owner(), 'threads/c5'), thread({ cwd: '/Users/op' })));
+    await assertFails(setDoc(doc(owner(), 'threads/c6'), code({ cwd: '' })));
+    await assertSucceeds(getDoc(doc(owner(), 'code_repos/mac')));
+    await assertFails(setDoc(doc(owner(), 'code_repos/mac'), { repos: [] }));
+  });
+
   test('strangers cannot start threads', async () => {
     await assertFails(setDoc(doc(stranger(), 'threads/x'), thread()));
     await assertFails(setDoc(doc(anonymous(), 'threads/x'), thread()));
@@ -238,6 +252,8 @@ describe('messages', () => {
   test('the operator cancels a queued message or asks a running one to stop', async () => {
     await assertSucceeds(updateDoc(doc(owner(), 'messages/q1'), { status: 'cancelled' }));
     await assertSucceeds(updateDoc(doc(owner(), 'messages/r1'), { cancelRequested: true }));
+    // An agent's instruction to a code session it started.
+    await assertSucceeds(updateDoc(doc(owner(), 'messages/g1'), { cancelRequested: true }));
   });
 
   test('messages are otherwise never changed or deleted by clients', async () => {

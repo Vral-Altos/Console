@@ -26,7 +26,7 @@ service cloud.firestore {
     // project's folder (agent_mesh ChatFolders, chat_mesh ChatFolders).
     function isFolder(v) {
       return v is string && (
-        v in ['area/genie', 'area/mission-control', 'area/finance', 'area/redcon', 'area/strategic-intel', 'area/rhog']
+        v in ['area/genie', 'area/mission-control', 'area/finance', 'area/redcon', 'area/strategic-intel', 'area/rhog', 'area/code']
         || v.matches('^project/[a-z0-9][a-z0-9-]{0,79}$'));
     }
 
@@ -35,9 +35,16 @@ service cloud.firestore {
     // (`title`); `folderSet` / `titleSet` keep the namer off.
     match /threads/{threadId} {
       allow read: if isOwner();
+      // A Claude Code session (DECISIONS.md 02/12/26, night): kind `code`,
+      // agent `code`, the repository's path; the Mac worker checks the path.
       allow create: if isOwner()
-        && request.resource.data.keys().hasOnly(['agent', 'title', 'createdAt', 'updatedAt', 'closed', 'folder', 'folderSet'])
+        && request.resource.data.keys().hasOnly(['agent', 'title', 'createdAt', 'updatedAt', 'closed', 'folder', 'folderSet', 'kind', 'cwd'])
         && request.resource.data.agent.matches('^[a-z0-9][a-z0-9_-]{0,40}$')
+        && (!('kind' in request.resource.data) || (request.resource.data.kind == 'code'
+          && request.resource.data.agent == 'code'
+          && isShortString(request.resource.data.get('cwd', ''), 500)
+          && request.resource.data.cwd.matches('^/.*')))
+        && (!('cwd' in request.resource.data) || 'kind' in request.resource.data)
         && isShortString(request.resource.data.title, 200)
         && request.resource.data.createdAt == request.time
         && request.resource.data.updatedAt == request.time
@@ -103,7 +110,8 @@ service cloud.firestore {
         && getAfter(/databases/$(database)/documents/threads/$(request.resource.data.threadId)).data.closed == false;
       // Stop: a queued message is cancelled; a running one is asked to stop
       // (its worker ends the turn).
-      allow update: if isOwner() && resource.data.role == 'operator' && (
+      // Also an agent's instruction to a code session it started (`from`).
+      allow update: if isOwner() && (resource.data.role == 'operator' || 'from' in resource.data) && (
         (resource.data.status == 'queued'
           && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status'])
           && request.resource.data.status == 'cancelled')
@@ -118,6 +126,10 @@ service cloud.firestore {
       allow read: if isOwner();
     }
     match /agent_mesh/{doc} {
+      allow read: if isOwner();
+    }
+    // The Mac's repositories, where code sessions may run (Mac worker).
+    match /code_repos/{doc} {
       allow read: if isOwner();
     }
     // The slash commands each agent's Claude Code offers (workers).
