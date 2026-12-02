@@ -94,8 +94,10 @@ service cloud.firestore {
       // Attachments (files in the attachments bucket, storage.rules) and
       // @mentions: at most 10 each; with files the text may be empty.
       allow create: if isOwner()
-        && request.resource.data.keys().hasOnly(['threadId', 'role', 'kind', 'text', 'status', 'createdAt', 'attachments', 'mentions'])
+        && request.resource.data.keys().hasOnly(['threadId', 'role', 'kind', 'text', 'status', 'createdAt', 'attachments', 'mentions', 'priority'])
         && request.resource.data.role == 'operator'
+        // "Send now" (⌘↵): runs before the thread's other queued messages.
+        && request.resource.data.get('priority', true) == true
         && request.resource.data.status == 'queued'
         && request.resource.data.kind in ['turn', 'close']
         && (!('attachments' in request.resource.data) || (request.resource.data.attachments is list
@@ -111,14 +113,31 @@ service cloud.firestore {
       // Stop: a queued message is cancelled; a running one is asked to stop
       // (its worker ends the turn).
       // Also an agent's instruction to a code session it started (`from`).
+      // A queued operator message may be edited until a worker takes it.
       allow update: if isOwner() && (resource.data.role == 'operator' || 'from' in resource.data) && (
         (resource.data.status == 'queued'
           && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status'])
           && request.resource.data.status == 'cancelled')
+        || (resource.data.status == 'queued' && resource.data.role == 'operator'
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['text'])
+          && request.resource.data.text is string && request.resource.data.text.size() <= 20000
+          && (request.resource.data.text.size() > 0 || 'attachments' in resource.data))
         || (resource.data.status == 'running'
           && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['cancelRequested'])
           && request.resource.data.cancelRequested == true));
       allow delete: if false;
+
+      // A turn's steps (agent_mesh `StepWriter`): its text, thinking and
+      // tool calls as they happen. Workers write them.
+      match /steps/{stepId} {
+        allow read: if isOwner();
+      }
+    }
+
+    // Each agent's own model and effort, as its workers record them
+    // (agent_mesh `recordAgentDefaults`), for the label before a choice.
+    match /agents/{name} {
+      allow read: if isOwner();
     }
 
     // Reported by the system; read-only for the Console.

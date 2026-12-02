@@ -68,6 +68,8 @@ beforeEach(async () => {
     await setDoc(doc(db, 'messages/d1'), { threadId: 't1', role: 'operator', text: 'd', status: 'done' });
     await setDoc(doc(db, 'messages/g1'), { threadId: 't1', role: 'agent', from: 'genie', text: 'go', status: 'running' });
     await setDoc(doc(db, 'code_repos/mac'), { repos: ['/r/app'] });
+    await setDoc(doc(db, 'messages/r1/steps/s1'), { kind: 'tool', seq: 1, name: 'Bash' });
+    await setDoc(doc(db, 'agents/genie'), { defaults: { model: 'claude-opus-5-5', effort: 'medium' } });
     await setDoc(doc(db, 'stats/usage'), { turns: 1 });
     await setDoc(doc(db, 'usage_days/2026-11-04'), { turns: 1 });
     await setDoc(doc(db, 'billing/current'), { costAmount: 1 });
@@ -254,6 +256,32 @@ describe('messages', () => {
     await assertSucceeds(updateDoc(doc(owner(), 'messages/r1'), { cancelRequested: true }));
     // An agent's instruction to a code session it started.
     await assertSucceeds(updateDoc(doc(owner(), 'messages/g1'), { cancelRequested: true }));
+  });
+
+  test('the operator edits a queued message until a worker takes it; send now carries priority', async () => {
+    await assertSucceeds(updateDoc(doc(owner(), 'messages/q1'), { text: 'edited' }));
+    await assertFails(updateDoc(doc(owner(), 'messages/q1'), { text: '' }));
+    await assertFails(updateDoc(doc(owner(), 'messages/q1'), { text: 'x'.repeat(20001) }));
+    await assertFails(updateDoc(doc(owner(), 'messages/r1'), { text: 'x' }));
+    await assertFails(updateDoc(doc(owner(), 'messages/d1'), { text: 'x' }));
+    await assertFails(updateDoc(doc(owner(), 'messages/g1'), { text: 'x' }));
+    await assertFails(updateDoc(doc(stranger(), 'messages/q1'), { text: 'x' }));
+    await assertSucceeds(setDoc(doc(owner(), 'messages/p1'), message({ priority: true })));
+    await assertFails(setDoc(doc(owner(), 'messages/p2'), message({ priority: false })));
+    await assertFails(setDoc(doc(owner(), 'messages/p3'), message({ priority: 'yes' })));
+  });
+
+  test('a turn\'s steps and the agents\' defaults are read-only', async () => {
+    await assertSucceeds(getDoc(doc(owner(), 'messages/r1/steps/s1')));
+    await assertSucceeds(getDocs(collection(owner(), 'messages/r1/steps')));
+    await assertSucceeds(getDoc(doc(owner(), 'agents/genie')));
+    await assertSucceeds(getDocs(collection(owner(), 'agents')));
+    await assertFails(setDoc(doc(owner(), 'messages/r1/steps/s2'), { kind: 'tool' }));
+    await assertFails(setDoc(doc(owner(), 'agents/genie'), { defaults: {} }));
+    for (const db of [anonymous(), stranger(), otherAccount()]) {
+      await assertFails(getDoc(doc(db, 'messages/r1/steps/s1')));
+      await assertFails(getDoc(doc(db, 'agents/genie')));
+    }
   });
 
   test('messages are otherwise never changed or deleted by clients', async () => {
