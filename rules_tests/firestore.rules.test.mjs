@@ -421,6 +421,9 @@ describe('TUCSON plan', () => {
     await assertSucceeds(setDoc(doc(db, 'tucson_plan_nodes/g'), node({ source: 'calendar', calendarId: 'primary', eventId: 'e', color: '#16a765' })));
     await assertSucceeds(setDoc(doc(db, 'tucson_plan_canvases/v'), canvas({ kind: 'timescale', vertical: true })));
     await assertSucceeds(setDoc(doc(db, 'tucson_plan_canvases/h'), canvas({ kind: 'timescale', hiddenCalendars: ['work', 'me@x'] })));
+    // USO and Sessions.
+    await assertSucceeds(setDoc(doc(db, 'tucson_plan_nodes/s'), node({ kind: 'session', area: 'admin', sequence: 2, recurrence: 'daily', pin: 1,
+      estMinutes: 90, objectives: 'ship', context: { block: 'peak', energyTier: 1, minBlockMinutes: 60, resources: ['repo'] }, scheduledEventId: 'gcal_x' })));
     await assertSucceeds(getDocs(collection(db, 'tucson_plan_nodes')));
     for (const p of ['tucson_plan_nodes/a', 'tucson_plan_links/l', 'tucson_plan_canvases/c', 'tucson_plan_placements/c__a']) {
       await assertSucceeds(deleteDoc(doc(db, p)));
@@ -442,6 +445,9 @@ describe('TUCSON plan', () => {
     await assertFails(setDoc(doc(db, 'tucson_plan_nodes/a'), node({ color: 'green' })));
     await assertFails(setDoc(doc(db, 'tucson_plan_canvases/c'), canvas({ vertical: 'yes' })));
     await assertFails(setDoc(doc(db, 'tucson_plan_canvases/c'), canvas({ hiddenCalendars: 'work' })));
+    await assertFails(setDoc(doc(db, 'tucson_plan_nodes/a'), node({ estMinutes: 0 })));
+    await assertFails(setDoc(doc(db, 'tucson_plan_nodes/a'), node({ context: { mood: 'happy' } })));
+    await assertFails(setDoc(doc(db, 'tucson_plan_nodes/a'), node({ sequence: 'first' })));
     await assertFails(setDoc(doc(db, 'tucson_plan_placements/c__b'), { canvasId: 'c', nodeId: 'a', x: 0, y: 0 }));
     await assertFails(setDoc(doc(db, 'tucson_plan_placements/c__a'), { canvasId: 'c', nodeId: 'a', x: '0', y: 0 }));
     await assertFails(setDoc(doc(db, 'tucson_plan_placements/c__a'), { canvasId: 'c', nodeId: 'a', x: 0, y: 0, w: 10 }));

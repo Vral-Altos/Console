@@ -281,7 +281,8 @@ service cloud.firestore {
 
     function isPlanNode(d) {
       return d.keys().hasOnly(['kind', 'title', 'notes', 'status', 'priority', 'startAt', 'endAt', 'dueAt', 'createdAt', 'updatedAt',
-                               'source', 'calendarId', 'eventId', 'link', 'color'])
+                               'source', 'calendarId', 'eventId', 'link', 'color',
+                               'area', 'sequence', 'recurrence', 'pin', 'estMinutes', 'objectives', 'context', 'scheduledEventId'])
         && d.kind in ['goal', 'project', 'milestone', 'feature', 'task', 'subtask', 'session', 'event', 'decision', 'note']
         && isText(d.title, 500)
         && isText(d.get('notes', ''), 20000)
@@ -295,7 +296,16 @@ service cloud.firestore {
         && (d.get('eventId', null) == null || isText(d.eventId, 1024))
         && (d.get('link', null) == null || isText(d.link, 2048))
         // The calendar's colour for a mirrored event: '#rrggbb'.
-        && (d.get('color', null) == null || (d.color is string && d.color.matches('^#[0-9a-fA-F]{6}$')));
+        && (d.get('color', null) == null || (d.color is string && d.color.matches('^#[0-9a-fA-F]{6}$')))
+        // Planning protocols (USO and Sessions).
+        && (d.get('area', null) == null || isShortString(d.area, 40))
+        && (d.get('sequence', null) == null || d.sequence is number)
+        && (d.get('recurrence', null) == null || isText(d.recurrence, 200))
+        && (d.get('pin', null) == null || d.pin is number)
+        && (d.get('estMinutes', null) == null || (d.estMinutes is int && d.estMinutes > 0 && d.estMinutes <= 1440))
+        && (d.get('objectives', null) == null || isText(d.objectives, 5000))
+        && (d.get('context', null) == null || (d.context is map && d.context.keys().hasOnly(['block', 'location', 'energyTier', 'minBlockMinutes', 'resources'])))
+        && (d.get('scheduledEventId', null) == null || isShortString(d.scheduledEventId, 256));
     }
 
     function isPlanLink(d) {
