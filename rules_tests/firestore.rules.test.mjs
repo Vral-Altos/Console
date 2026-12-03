@@ -154,10 +154,13 @@ describe('threads', () => {
   });
 
   test('the operator picks a conversation\'s model and effort, from the offered ones', async () => {
-    await assertSucceeds(updateDoc(doc(owner(), 'threads/t1'), { model: 'claude-sonnet-5-5', effort: 'high' }));
+    await assertSucceeds(updateDoc(doc(owner(), 'threads/t1'), { model: 'claude-sonnet-5-5', effort: 'low' }));
     await assertSucceeds(updateDoc(doc(owner(), 'threads/t1'), { model: deleteField(), effort: deleteField() }));
     await assertFails(updateDoc(doc(owner(), 'threads/t1'), { model: 'gpt-5' }));
     await assertFails(updateDoc(doc(owner(), 'threads/t1'), { effort: 'ludicrous' }));
+    // Capped at Opus 5.5, medium (operator, 03/12/26).
+    await assertFails(updateDoc(doc(owner(), 'threads/t1'), { effort: 'high' }));
+    await assertFails(updateDoc(doc(owner(), 'threads/t1'), { model: 'claude-fable-5-2' }));
     await assertFails(updateDoc(doc(stranger(), 'threads/t1'), { model: 'claude-opus-5-5' }));
   });
 
