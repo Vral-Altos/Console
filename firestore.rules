@@ -308,7 +308,7 @@ service cloud.firestore {
     }
 
     function isPlanCanvas(d) {
-      return d.keys().hasOnly(['name', 'kind', 'order', 'viewX', 'viewY', 'viewScale', 'pxPerHour', 'showAllTimed', 'vertical', 'createdAt', 'updatedAt'])
+      return d.keys().hasOnly(['name', 'kind', 'order', 'viewX', 'viewY', 'viewScale', 'pxPerHour', 'showAllTimed', 'vertical', 'hiddenCalendars', 'createdAt', 'updatedAt'])
         && isShortString(d.name, 80)
         && d.kind in ['flow', 'timescale']
         && d.get('order', 0) is number
@@ -317,6 +317,8 @@ service cloud.firestore {
         && d.get('pxPerHour', 60) is number && d.get('pxPerHour', 60) > 0
         && d.get('showAllTimed', true) is bool
         && d.get('vertical', false) is bool
+        // The legend's hidden calendars (ids).
+        && d.get('hiddenCalendars', []) is list && d.get('hiddenCalendars', []).size() <= 100
         && isOptionalTime(d, 'createdAt') && isOptionalTime(d, 'updatedAt');
     }
 
