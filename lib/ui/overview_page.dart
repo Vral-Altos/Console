@@ -329,7 +329,7 @@ class ActivityPanel extends ConsumerWidget {
                   subtitle: [
                     agentLabel(threads[m.threadId]?.agent ?? 'genie'),
                     if (m.status == MessageStatus.running)
-                      '${m.activity ?? ((m.partial ?? '').isEmpty ? 'thinking' : 'writing')} on the ${m.claimedBy ?? 'worker'}'
+                      '${m.activity ?? (m.stepCount == 0 ? 'thinking' : 'working')} on the ${m.claimedBy ?? 'worker'}'
                     else
                       'queued',
                     if (m.kind == 'close') 'closing',
