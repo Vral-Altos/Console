@@ -538,3 +538,65 @@ describe('port forwards', () => {
     await assertFails(getDoc(doc(stranger(), 'forwards/mac-5057')));
   });
 });
+
+describe('web push', () => {
+  const token = (extra = {}) => ({
+    token: 'fcm-token', app: 'genie', ua: 'iPhone', createdAt: serverTimestamp(), lastSeenAt: serverTimestamp(), ...extra,
+  });
+
+  test('the operator keeps their own device tokens', async () => {
+    const db = owner();
+    const ref = doc(db, 'users/owner/pushTokens/h1');
+    await assertSucceeds(setDoc(ref, token()));
+    await assertSucceeds(getDoc(ref));
+    await assertSucceeds(setDoc(ref, { lastSeenAt: serverTimestamp() }, { merge: true }));
+    await assertSucceeds(deleteDoc(ref));
+  });
+
+  test('tokens: other uids, other people, bad fields are refused', async () => {
+    await assertFails(setDoc(doc(owner(), 'users/other/pushTokens/h1'), token()));
+    await assertFails(setDoc(doc(otherAccount(), 'users/other/pushTokens/h1'), token()));
+    await assertFails(setDoc(doc(stranger(), 'users/s/pushTokens/h1'), token()));
+    await assertFails(setDoc(doc(unverified(), 'users/u/pushTokens/h1'), token()));
+    await assertFails(setDoc(doc(owner(), 'users/owner/pushTokens/h1'), token({ app: 'console' })));
+    await assertFails(setDoc(doc(owner(), 'users/owner/pushTokens/h1'), token({ extra: 1 })));
+    await assertFails(setDoc(doc(owner(), 'users/owner/pushTokens/h1'), token({ token: '' })));
+    await assertFails(getDocs(collection(stranger(), 'users/owner/pushTokens')));
+  });
+
+  test('preferences per app, booleans and a lead time', async () => {
+    const db = owner();
+    await assertSucceeds(setDoc(doc(db, 'users/owner/notifyPrefs/genie'), {
+      enabled: true, turns: false, questions: true, failures: true, codeSessions: true, updatedAt: serverTimestamp(),
+    }));
+    await assertSucceeds(setDoc(doc(db, 'users/owner/notifyPrefs/tucson'), {
+      enabled: true, events: true, eventLeadMin: 10, deadlines: true, standingOrder: false, updatedAt: serverTimestamp(),
+    }));
+    await assertFails(setDoc(doc(db, 'users/owner/notifyPrefs/console'), { enabled: true, updatedAt: serverTimestamp() }));
+    await assertFails(setDoc(doc(db, 'users/owner/notifyPrefs/genie'), { turns: 'yes', updatedAt: serverTimestamp() }));
+    await assertFails(setDoc(doc(db, 'users/owner/notifyPrefs/tucson'), { eventLeadMin: 5000, updatedAt: serverTimestamp() }));
+    await assertFails(setDoc(doc(stranger(), 'users/s/notifyPrefs/genie'), { enabled: true, updatedAt: serverTimestamp() }));
+  });
+
+  test('presence: thread and server time only', async () => {
+    const db = owner();
+    await assertSucceeds(setDoc(doc(db, 'users/owner/presence/genie'), { activeThreadId: 't1', lastActiveAt: serverTimestamp() }));
+    await assertSucceeds(setDoc(doc(db, 'users/owner/presence/tucson'), { activeThreadId: null, lastActiveAt: serverTimestamp() }));
+    await assertFails(setDoc(doc(db, 'users/owner/presence/genie'), { activeThreadId: 't1', lastActiveAt: new Date(0) }));
+    await assertFails(setDoc(doc(db, 'users/owner/presence/genie'), { activeThreadId: 't1', lastActiveAt: serverTimestamp(), x: 1 }));
+    await assertFails(setDoc(doc(otherAccount(), 'users/owner/presence/genie'), { lastActiveAt: serverTimestamp() }));
+    await assertFails(deleteDoc(doc(otherAccount(), 'users/owner/presence/genie')));
+    await assertSucceeds(deleteDoc(doc(db, 'users/owner/presence/genie')));
+  });
+
+  test('test requests: queued once, never edited', async () => {
+    const db = owner();
+    const ref = doc(db, 'users/owner/pushTests/x');
+    await assertSucceeds(setDoc(ref, { app: 'tucson', status: 'queued', createdAt: serverTimestamp() }));
+    await assertSucceeds(getDoc(ref));
+    await assertFails(updateDoc(ref, { status: 'sent' }));
+    await assertFails(deleteDoc(ref));
+    await assertFails(setDoc(doc(db, 'users/owner/pushTests/y'), { app: 'genie', status: 'sent', createdAt: serverTimestamp() }));
+    await assertFails(setDoc(doc(stranger(), 'users/s/pushTests/y'), { app: 'genie', status: 'queued', createdAt: serverTimestamp() }));
+  });
+});

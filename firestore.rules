@@ -377,5 +377,66 @@ service cloud.firestore {
       allow read: if isOwner();
       allow write: if false;
     }
+
+    // Web push (DECISIONS.md 04/12/26): each app's device tokens, the
+    // operator's notification preferences, where the app is in front
+    // (senders skip a push about what is on screen) and test requests. Only
+    // the operator, and only under their own uid. The senders use IAM.
+    function isMe(uid) {
+      return isOwner() && request.auth.uid == uid;
+    }
+
+    function isPushApp(v) {
+      return v in ['genie', 'tucson'];
+    }
+
+    function isOptBool(d, k) {
+      return !(k in d) || d[k] is bool;
+    }
+
+    match /users/{uid}/pushTokens/{tokenHash} {
+      allow read, delete: if isMe(uid);
+      allow create, update: if isMe(uid)
+        && request.resource.data.keys().hasOnly(['token', 'app', 'ua', 'createdAt', 'lastSeenAt'])
+        && isShortString(request.resource.data.token, 4096)
+        && isPushApp(request.resource.data.app)
+        && (!('ua' in request.resource.data) || (request.resource.data.ua is string && request.resource.data.ua.size() <= 500))
+        && request.resource.data.createdAt is timestamp
+        && request.resource.data.lastSeenAt == request.time;
+    }
+
+    match /users/{uid}/notifyPrefs/{app} {
+      allow read, delete: if isMe(uid);
+      allow create, update: if isMe(uid) && isPushApp(app)
+        && request.resource.data.keys().hasOnly(['enabled', 'turns', 'questions', 'failures', 'codeSessions',
+             'events', 'eventLeadMin', 'deadlines', 'standingOrder', 'updatedAt'])
+        && isOptBool(request.resource.data, 'enabled') && isOptBool(request.resource.data, 'turns')
+        && isOptBool(request.resource.data, 'questions') && isOptBool(request.resource.data, 'failures')
+        && isOptBool(request.resource.data, 'codeSessions') && isOptBool(request.resource.data, 'events')
+        && isOptBool(request.resource.data, 'deadlines') && isOptBool(request.resource.data, 'standingOrder')
+        && (!('eventLeadMin' in request.resource.data) || (request.resource.data.eventLeadMin is int
+             && request.resource.data.eventLeadMin >= 0 && request.resource.data.eventLeadMin <= 1440))
+        && request.resource.data.updatedAt == request.time;
+    }
+
+    match /users/{uid}/presence/{app} {
+      allow read: if isMe(uid);
+      allow create, update: if isMe(uid) && isPushApp(app)
+        && request.resource.data.keys().hasOnly(['activeThreadId', 'lastActiveAt'])
+        && (request.resource.data.get('activeThreadId', null) == null
+            || isShortString(request.resource.data.activeThreadId, 128))
+        && request.resource.data.lastActiveAt == request.time;
+      allow delete: if isMe(uid);
+    }
+
+    match /users/{uid}/pushTests/{id} {
+      allow read: if isMe(uid);
+      allow create: if isMe(uid)
+        && request.resource.data.keys().hasOnly(['app', 'status', 'createdAt'])
+        && isPushApp(request.resource.data.app)
+        && request.resource.data.status == 'queued'
+        && request.resource.data.createdAt == request.time;
+      allow update, delete: if false;
+    }
   }
 }
