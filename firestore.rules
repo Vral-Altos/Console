@@ -53,7 +53,7 @@ service cloud.firestore {
         && request.resource.data.get('folderSet', false) is bool;
       allow update: if isOwner()
         && request.resource.data.diff(resource.data).affectedKeys()
-             .hasOnly(['title', 'titleSet', 'pinned', 'archived', 'folder', 'folderSet', 'purpose', 'model', 'effort', 'permissionMode'])
+             .hasOnly(['title', 'titleSet', 'pinned', 'archived', 'folder', 'folderSet', 'purpose', 'model', 'effort', 'permissionMode', 'account'])
         && isShortString(request.resource.data.title, 200)
         && request.resource.data.get('pinned', false) is bool
         && request.resource.data.get('archived', false) is bool
@@ -66,7 +66,16 @@ service cloud.firestore {
              in ['claude-opus-5-5', 'claude-sonnet-5-5', 'claude-haiku-5-5']
         && request.resource.data.get('effort', 'medium') in ['low', 'medium']
         // Full Permissions Granted (DECISIONS.md 19/11/26): on, or absent.
-        && request.resource.data.get('permissionMode', 'full') == 'full';
+        && request.resource.data.get('permissionMode', 'full') == 'full'
+        // The conversation's Claude account (agent_mesh AccountPin): absent
+        // (automatic), unchanged, or the operator's pick, stamped now.
+        && (!('account' in request.resource.data)
+          || request.resource.data.account == resource.data.get('account', null)
+          || (request.resource.data.account is map
+            && request.resource.data.account.keys().hasOnly(['accountId', 'setBy', 'reason', 'setAt'])
+            && isShortString(request.resource.data.account.accountId, 64)
+            && request.resource.data.account.get('setBy', 'operator') == 'operator'
+            && request.resource.data.account.setAt == request.time));
       allow delete: if false;
     }
 
@@ -124,7 +133,11 @@ service cloud.firestore {
           && (request.resource.data.text.size() > 0 || 'attachments' in resource.data))
         || (resource.data.status == 'running'
           && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['cancelRequested'])
-          && request.resource.data.cancelRequested == true));
+          && request.resource.data.cancelRequested == true)
+        // Move the running turn to another Claude account (agent_mesh reads it).
+        || (resource.data.status == 'running'
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['switchAccount'])
+          && isShortString(request.resource.data.switchAccount, 64)));
       allow delete: if false;
 
       // A turn's steps (agent_mesh `StepWriter`): its text, thinking and
