@@ -1,3 +1,4 @@
+import 'package:chat_mesh/chat_mesh.dart' show ChatFolders;
 import 'package:freezed_annotation/freezed_annotation.dart';
 
 import '../../data/models.dart';
@@ -487,7 +488,7 @@ TopoGraph buildTopology({
         facts: [...facts, ...vm.facts],
       );
       if (platformDb != null) link(vm.id, platformDb, 'mailbox');
-      link(vm.id, 'agent:director-${d.id}', 'hosts');
+      link(vm.id, 'agent:${ChatFolders.directorAgent(d.id)}', 'hosts');
     } else {
       final id = 'devstation:${d.id}';
       add(TopoEntity(

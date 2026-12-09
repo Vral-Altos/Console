@@ -167,7 +167,7 @@ class DevstationCard extends ConsumerWidget {
     Future<void> request(String action) =>
         guarded(context, () => repo!.requestFactory(action: action, devstationId: d.id));
     final busy = pending != null;
-    final director = 'director-${d.id}';
+    final director = ChatFolders.directorAgent(d.id);
 
     final controls = Wrap(spacing: 6, runSpacing: 6, crossAxisAlignment: WrapCrossAlignment.center, children: [
       if (busy)
