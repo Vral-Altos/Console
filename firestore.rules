@@ -281,6 +281,76 @@ service cloud.firestore {
       allow create, delete: if false;
     }
 
+    // MCP management in Genie (agent_mesh mcp_admin.dart, notion_tools.dart).
+    // Every change to an agent's MCP setup or Notion scope is written in one
+    // batch with its audit entry (mcp_audit/{auditId}: who, when, what);
+    // the rules refuse a change without it. Secret values never pass
+    // through here: env and headers hold {"secret": KEY} references.
+    function isAgentName(v) {
+      return v is string && v.matches('^[a-z0-9][a-z0-9_-]{0,39}$');
+    }
+    function isAudited(agent, kind) {
+      let d = request.resource.data;
+      let audit = getAfter(/databases/$(database)/documents/mcp_audit/$(d.auditId)).data;
+      return d.updatedAt == request.time
+        && d.updatedBy == request.auth.token.email
+        && isShortString(d.auditId, 64)
+        && existsAfter(/databases/$(database)/documents/mcp_audit/$(d.auditId))
+        && audit.agent == agent && audit.kind == kind && audit.at == request.time;
+    }
+    function isStringList(v, max) {
+      return v is list && v.size() <= max;
+    }
+    match /agent_mcp/{agent} {
+      allow read: if isOwner();
+      allow create, update: if isOwner() && isAgentName(agent)
+        && request.resource.data.keys().hasOnly(
+             ['servers', 'removed', 'disabledServers', 'disabledTools', 'updatedAt', 'updatedBy', 'auditId'])
+        && request.resource.data.get('servers', {}) is map
+        && request.resource.data.get('servers', {}).size() <= 30
+        && isStringList(request.resource.data.get('removed', []), 30)
+        && isStringList(request.resource.data.get('disabledServers', []), 30)
+        && isStringList(request.resource.data.get('disabledTools', []), 300)
+        && isAudited(agent, 'mcp');
+      allow delete: if false;
+    }
+    match /notion_scopes/{agent} {
+      allow read: if isOwner();
+      allow create, update: if isOwner() && isAgentName(agent)
+        && request.resource.data.keys().hasOnly(['readAll', 'roots', 'updatedAt', 'updatedBy', 'auditId'])
+        && request.resource.data.readAll is bool
+        && isStringList(request.resource.data.roots, 50)
+        && isAudited(agent, 'notion_scope');
+      allow delete: if false;
+    }
+    match /mcp_audit/{id} {
+      allow read: if isOwner();
+      allow create: if isOwner()
+        && request.resource.data.keys().hasOnly(['at', 'by', 'agent', 'kind', 'summary', 'before', 'after'])
+        && request.resource.data.at == request.time
+        && request.resource.data.by == request.auth.token.email
+        && isAgentName(request.resource.data.agent)
+        && request.resource.data.kind in ['mcp', 'notion_scope']
+        && isShortString(request.resource.data.summary, 2000);
+      allow update, delete: if false;
+    }
+    // Test, Notion check / browse, Reload: run by the runner (Eventarc).
+    match /mcp_requests/{id} {
+      allow read: if isOwner();
+      allow create: if isOwner()
+        && request.resource.data.keys().hasOnly(['kind', 'agent', 'server', 'query', 'type', 'status', 'createdAt', 'by'])
+        && request.resource.data.kind in ['test', 'reload', 'notion_check', 'notion_browse']
+        && (!('agent' in request.resource.data) || isAgentName(request.resource.data.agent))
+        && request.resource.data.status == 'queued'
+        && request.resource.data.createdAt == request.time
+        && request.resource.data.by == request.auth.token.email;
+      allow update, delete: if false;
+    }
+    // What the agents' turns and tests saw of each server (workers, runner).
+    match /agent_mcp_health/{agent} {
+      allow read: if isOwner();
+    }
+
     // TUCSON's plan (the TUCSON app, tools/TUCSON/app; models in
     // tools/TUCSON/plan_core). The operator edits it freely, so undo can
     // restore any earlier state; the rules keep each document's shape.

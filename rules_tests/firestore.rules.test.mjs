@@ -600,3 +600,51 @@ describe('web push', () => {
     await assertFails(setDoc(doc(stranger(), 'users/s/pushTests/y'), { app: 'genie', status: 'queued', createdAt: serverTimestamp() }));
   });
 });
+
+describe('MCP management', () => {
+  const email = 'siddharth.chitikela@gmail.com';
+  const change = (db, agent, kind, path, data, auditId = `a-${Math.random().toString(36).slice(2)}`) => {
+    const b = writeBatch(db);
+    b.set(doc(db, `mcp_audit/${auditId}`), { at: serverTimestamp(), by: email, agent, kind, summary: 'test change', after: data });
+    b.set(doc(db, path), { ...data, updatedAt: serverTimestamp(), updatedBy: email, auditId });
+    return b.commit();
+  };
+
+  test('the operator changes an agent\'s MCP setup with an audit entry', async () => {
+    await assertSucceeds(change(owner(), 'roman', 'mcp', 'agent_mcp/roman',
+      { servers: { gh: { type: 'stdio', command: 'npx', env: { T: { secret: 'gh' } } } }, disabledTools: ['va-mesh/post'] }));
+    await assertSucceeds(getDoc(doc(owner(), 'agent_mcp/roman')));
+  });
+
+  test('a change without its audit entry, or with a mismatched one, is refused', async () => {
+    const db = owner();
+    await assertFails(setDoc(doc(db, 'agent_mcp/roman'),
+      { servers: {}, updatedAt: serverTimestamp(), updatedBy: email, auditId: 'missing' }));
+    const b = writeBatch(db);
+    b.set(doc(db, 'mcp_audit/x1'), { at: serverTimestamp(), by: email, agent: 'sierra', kind: 'mcp', summary: 'x' });
+    b.set(doc(db, 'agent_mcp/roman'), { servers: {}, updatedAt: serverTimestamp(), updatedBy: email, auditId: 'x1' });
+    await assertFails(b.commit());
+  });
+
+  test('Notion scopes: audited, shaped, operator only; audit is append-only', async () => {
+    await assertSucceeds(change(owner(), 'director-va', 'notion_scope', 'notion_scopes/director-va',
+      { readAll: false, roots: [{ id: 'p1', title: 'Vral Altos', type: 'page' }] }, 'n1'));
+    await assertFails(change(owner(), 'director-va', 'notion_scope', 'notion_scopes/director-va',
+      { readAll: 'yes', roots: [] }));
+    await assertFails(change(stranger(), 'director-va', 'notion_scope', 'notion_scopes/director-va',
+      { readAll: true, roots: [] }));
+    await assertFails(updateDoc(doc(owner(), 'mcp_audit/n1'), { summary: 'rewritten' }));
+    await assertFails(deleteDoc(doc(owner(), 'mcp_audit/n1')));
+    await assertFails(deleteDoc(doc(owner(), 'notion_scopes/director-va')));
+  });
+
+  test('requests are queued by the operator; health is read-only', async () => {
+    const req = { kind: 'test', agent: 'roman', server: 'gh', status: 'queued', createdAt: serverTimestamp(), by: email };
+    await assertSucceeds(setDoc(doc(owner(), 'mcp_requests/r1'), req));
+    await assertFails(setDoc(doc(owner(), 'mcp_requests/r2'), { ...req, status: 'done' }));
+    await assertFails(setDoc(doc(owner(), 'mcp_requests/r3'), { ...req, kind: 'shell' }));
+    await assertFails(setDoc(doc(stranger(), 'mcp_requests/r4'), req));
+    await assertSucceeds(getDoc(doc(owner(), 'agent_mcp_health/roman')));
+    await assertFails(setDoc(doc(owner(), 'agent_mcp_health/roman'), { servers: {} }));
+  });
+});
