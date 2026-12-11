@@ -374,6 +374,7 @@ describe('telemetry', () => {
     await assertSucceeds(setDoc(doc(owner(), 'logs/b'), entry({ component: 'client', severity: 'error' })));
     await assertSucceeds(setDoc(doc(owner(), 'logs/c'), entry({ source: 'genie' })), 'Genie writes its own trail');
     await assertSucceeds(setDoc(doc(owner(), 'logs/d'), entry({ source: 'tucson' })));
+    await assertSucceeds(setDoc(doc(owner(), 'logs/e'), entry({ source: 'chuddy' })), 'Chuddy writes its own trail');
   });
 
   test('it cannot pose as a service or keep entries for long', async () => {
@@ -613,6 +614,32 @@ describe('web push', () => {
     await assertFails(deleteDoc(ref));
     await assertFails(setDoc(doc(db, 'users/owner/pushTests/y'), { app: 'genie', status: 'sent', createdAt: serverTimestamp() }));
     await assertFails(setDoc(doc(stranger(), 'users/s/pushTests/y'), { app: 'genie', status: 'queued', createdAt: serverTimestamp() }));
+  });
+});
+
+describe('Chuddy', () => {
+  const ownerEmail = 'siddharth.chitikela@gmail.com';
+  test('the owner keeps their root document and data under their own uid', async () => {
+    const db = owner();
+    await assertSucceeds(setDoc(doc(db, 'chuddy/owner'), { email: ownerEmail, goals: { training: { kcal: 2600 } } }));
+    await assertSucceeds(getDoc(doc(db, 'chuddy/owner')));
+    await assertSucceeds(setDoc(doc(db, 'chuddy/owner/days/2026-12-11'), { food: [], caffeine: [{ id: 'c', at: 1, mg: 95 }] }));
+    await assertSucceeds(setDoc(doc(db, 'chuddy/owner/inventory/i1'), { name: 'Rice', qty: 1000, unit: 'g' }));
+    await assertSucceeds(getDocs(collection(db, 'chuddy/owner/inventory')));
+    await assertSucceeds(deleteDoc(doc(db, 'chuddy/owner/inventory/i1')));
+  });
+
+  test('nobody else reads or writes it; no stray collections or fields', async () => {
+    const db = owner();
+    await assertFails(setDoc(doc(db, 'chuddy/owner'), { email: 'someone@example.com' }));
+    await assertFails(setDoc(doc(db, 'chuddy/owner'), { email: ownerEmail, extra: 1 }));
+    await assertFails(setDoc(doc(db, 'chuddy/someone-else'), { email: ownerEmail }));
+    await assertFails(setDoc(doc(db, 'chuddy/owner/notes/x'), { a: 1 }));
+    for (const other of [otherAccount(), unverified(), stranger(), anonymous()]) {
+      await assertFails(getDoc(doc(other, 'chuddy/owner')));
+      await assertFails(getDoc(doc(other, 'chuddy/owner/days/2026-12-11')));
+      await assertFails(setDoc(doc(other, 'chuddy/owner/foods/f'), { name: 'x' }));
+    }
   });
 });
 

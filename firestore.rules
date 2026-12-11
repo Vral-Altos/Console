@@ -26,7 +26,7 @@ service cloud.firestore {
     // project's folder (agent_mesh ChatFolders, chat_mesh ChatFolders).
     function isFolder(v) {
       return v is string && (
-        v in ['area/genie', 'area/mission-control', 'area/finance', 'area/redcon', 'area/strategic-intel', 'area/rhog', 'area/code']
+        v in ['area/genie', 'area/mission-control', 'area/finance', 'area/redcon', 'area/strategic-intel', 'area/rhog', 'area/chuddy', 'area/code']
         || v.matches('^project/[a-z0-9][a-z0-9-]{0,79}$'));
     }
 
@@ -237,7 +237,7 @@ service cloud.firestore {
       allow read: if isOwner();
       allow create: if isOwner()
         && request.resource.data.keys().hasOnly(['at', 'source', 'component', 'severity', 'message', 'fields', 'expireAt'])
-        && request.resource.data.source in ['console', 'genie', 'tucson']
+        && request.resource.data.source in ['console', 'genie', 'tucson', 'chuddy']
         && request.resource.data.component in ['audit', 'client']
         && request.resource.data.severity in ['info', 'warning', 'error']
         && isShortString(request.resource.data.message, 2000)
@@ -540,6 +540,27 @@ service cloud.firestore {
         && request.resource.data.status == 'queued'
         && request.resource.data.createdAt == request.time;
       allow update, delete: if false;
+    }
+
+    // Chuddy (apps/chuddy): meal prep, nutrition and gym data, the operator's
+    // only, under their own uid. The root document holds the email (the
+    // chuddy agent's MCP server finds the owner by it) and the settings; the
+    // data is in the named collections under it. The agent writes with IAM.
+    function isChuddyCollection(c) {
+      return c in ['foods', 'inventory', 'recipes', 'portions', 'shopping', 'days', 'sessions', 'templates'];
+    }
+
+    match /chuddy/{uid} {
+      allow read, delete: if isMe(uid);
+      allow create, update: if isMe(uid)
+        && request.resource.data.keys().hasOnly(['email', 'goals', 'caffeine'])
+        && request.resource.data.email == request.auth.token.email;
+
+      match /{collection}/{id} {
+        allow read, delete: if isMe(uid) && isChuddyCollection(collection);
+        allow create, update: if isMe(uid) && isChuddyCollection(collection)
+          && request.resource.data.keys().size() <= 40;
+      }
     }
   }
 }
