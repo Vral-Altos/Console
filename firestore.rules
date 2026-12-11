@@ -365,7 +365,8 @@ service cloud.firestore {
     function isPlanNode(d) {
       return d.keys().hasOnly(['kind', 'title', 'notes', 'status', 'priority', 'startAt', 'endAt', 'dueAt', 'createdAt', 'updatedAt',
                                'source', 'calendarId', 'eventId', 'link', 'color',
-                               'area', 'sequence', 'recurrence', 'pin', 'estMinutes', 'objectives', 'context', 'scheduledEventId'])
+                               'area', 'sequence', 'recurrence', 'pin', 'estMinutes', 'objectives', 'context', 'scheduledEventId',
+                               'reminders', 'googleReminders', 'googleDefault', 'seriesId', 'remindAt'])
         && d.kind in ['goal', 'project', 'milestone', 'feature', 'task', 'subtask', 'session', 'event', 'decision', 'note']
         && isText(d.title, 500)
         && isText(d.get('notes', ''), 20000)
@@ -388,7 +389,18 @@ service cloud.firestore {
         && (d.get('estMinutes', null) == null || (d.estMinutes is int && d.estMinutes > 0 && d.estMinutes <= 1440))
         && (d.get('objectives', null) == null || isText(d.objectives, 5000))
         && (d.get('context', null) == null || (d.context is map && d.context.keys().hasOnly(['block', 'location', 'energyTier', 'minBlockMinutes', 'resources'])))
-        && (d.get('scheduledEventId', null) == null || isShortString(d.scheduledEventId, 256));
+        && (d.get('scheduledEventId', null) == null || isShortString(d.scheduledEventId, 256))
+        // Push reminders (TUCSON DECISIONS 11/12/26): TUCSON's own (at most 20), the mirrored
+        // Google ones, and the next one's time for the sender.
+        && (d.get('reminders', null) == null || isReminders(d.reminders))
+        && (d.get('googleReminders', null) == null || (d.googleReminders is list && d.googleReminders.size() <= 20))
+        && (d.get('googleDefault', null) == null || d.googleDefault is bool)
+        && (d.get('seriesId', null) == null || isShortString(d.seriesId, 1024))
+        && isOptionalTime(d, 'remindAt');
+    }
+
+    function isReminders(v) {
+      return v is list && v.size() <= 20;
     }
 
     function isPlanLink(d) {
@@ -492,13 +504,21 @@ service cloud.firestore {
       allow read, delete: if isMe(uid);
       allow create, update: if isMe(uid) && isPushApp(app)
         && request.resource.data.keys().hasOnly(['enabled', 'turns', 'questions', 'failures', 'codeSessions',
-             'events', 'eventLeadMin', 'deadlines', 'standingOrder', 'updatedAt'])
+             'events', 'deadlines', 'standingOrder', 'updatedAt',
+             'calendarReminders', 'googleDefaultReminders', 'sessionReminders', 'deadlineReminders', 'reminderPresets'])
         && isOptBool(request.resource.data, 'enabled') && isOptBool(request.resource.data, 'turns')
         && isOptBool(request.resource.data, 'questions') && isOptBool(request.resource.data, 'failures')
         && isOptBool(request.resource.data, 'codeSessions') && isOptBool(request.resource.data, 'events')
         && isOptBool(request.resource.data, 'deadlines') && isOptBool(request.resource.data, 'standingOrder')
-        && (!('eventLeadMin' in request.resource.data) || (request.resource.data.eventLeadMin is int
-             && request.resource.data.eventLeadMin >= 0 && request.resource.data.eventLeadMin <= 1440))
+        // TUCSON's reminder defaults and presets (tools/TUCSON plan_core ReminderSettings).
+        && (!('calendarReminders' in request.resource.data) || (request.resource.data.calendarReminders is map
+             && request.resource.data.calendarReminders.size() <= 100))
+        && (!('googleDefaultReminders' in request.resource.data) || (request.resource.data.googleDefaultReminders is list
+             && request.resource.data.googleDefaultReminders.size() <= 100))
+        && (!('sessionReminders' in request.resource.data) || isReminders(request.resource.data.sessionReminders))
+        && (!('deadlineReminders' in request.resource.data) || isReminders(request.resource.data.deadlineReminders))
+        && (!('reminderPresets' in request.resource.data) || (request.resource.data.reminderPresets is list
+             && request.resource.data.reminderPresets.size() <= 50))
         && request.resource.data.updatedAt == request.time;
     }
 

@@ -427,6 +427,10 @@ describe('TUCSON plan', () => {
     // USO and Sessions.
     await assertSucceeds(setDoc(doc(db, 'tucson_plan_nodes/s'), node({ kind: 'session', area: 'admin', sequence: 2, recurrence: 'daily', pin: 1,
       estMinutes: 90, objectives: 'ship', context: { block: 'peak', energyTier: 1, minBlockMinutes: 60, resources: ['repo'] }, scheduledEventId: 'gcal_x' })));
+    await assertSucceeds(setDoc(doc(db, 'tucson_plan_nodes/r'), node({ kind: 'event', startAt: new Date('2026-12-20T06:00:00Z'),
+      reminders: [{ anchor: 'start', minutes: 15 }, { at: new Date('2026-12-19T01:00:00Z'), message: 'pack' }],
+      googleReminders: [10], googleDefault: true, seriesId: 'abc', remindAt: new Date('2026-12-19T01:00:00Z') })));
+    await assertSucceeds(updateDoc(doc(db, 'tucson_plan_nodes/r'), { reminders: [], remindAt: null }));
     await assertSucceeds(getDocs(collection(db, 'tucson_plan_nodes')));
     for (const p of ['tucson_plan_nodes/a', 'tucson_plan_links/l', 'tucson_plan_canvases/c', 'tucson_plan_placements/c__a']) {
       await assertSucceeds(deleteDoc(doc(db, p)));
@@ -451,6 +455,10 @@ describe('TUCSON plan', () => {
     await assertFails(setDoc(doc(db, 'tucson_plan_nodes/a'), node({ estMinutes: 0 })));
     await assertFails(setDoc(doc(db, 'tucson_plan_nodes/a'), node({ context: { mood: 'happy' } })));
     await assertFails(setDoc(doc(db, 'tucson_plan_nodes/a'), node({ sequence: 'first' })));
+    await assertFails(setDoc(doc(db, 'tucson_plan_nodes/a'), node({ reminders: '15m' })));
+    await assertFails(setDoc(doc(db, 'tucson_plan_nodes/a'), node({ reminders: Array.from({ length: 21 }, () => ({ minutes: 5 })) })));
+    await assertFails(setDoc(doc(db, 'tucson_plan_nodes/a'), node({ remindAt: 'soon' })));
+    await assertFails(setDoc(doc(db, 'tucson_plan_nodes/a'), node({ googleDefault: 'yes' })));
     await assertFails(setDoc(doc(db, 'tucson_plan_placements/c__b'), { canvasId: 'c', nodeId: 'a', x: 0, y: 0 }));
     await assertFails(setDoc(doc(db, 'tucson_plan_placements/c__a'), { canvasId: 'c', nodeId: 'a', x: '0', y: 0 }));
     await assertFails(setDoc(doc(db, 'tucson_plan_placements/c__a'), { canvasId: 'c', nodeId: 'a', x: 0, y: 0, w: 10 }));
@@ -564,17 +572,24 @@ describe('web push', () => {
     await assertFails(getDocs(collection(stranger(), 'users/owner/pushTokens')));
   });
 
-  test('preferences per app, booleans and a lead time', async () => {
+  test('preferences per app, booleans and TUCSON reminder defaults', async () => {
     const db = owner();
     await assertSucceeds(setDoc(doc(db, 'users/owner/notifyPrefs/genie'), {
       enabled: true, turns: false, questions: true, failures: true, codeSessions: true, updatedAt: serverTimestamp(),
     }));
     await assertSucceeds(setDoc(doc(db, 'users/owner/notifyPrefs/tucson'), {
-      enabled: true, events: true, eventLeadMin: 10, deadlines: true, standingOrder: false, updatedAt: serverTimestamp(),
+      enabled: true, events: true, deadlines: true, standingOrder: false, updatedAt: serverTimestamp(),
+      calendarReminders: { primary: [{ anchor: 'start', minutes: 15 }] }, googleDefaultReminders: ['primary'],
+      sessionReminders: [], deadlineReminders: [{ anchor: 'due', days: 1, clock: 540 }],
+      reminderPresets: [{ name: 'Meeting', reminders: [{ anchor: 'start', minutes: 1440 }] }],
+    }));
+    await assertFails(setDoc(doc(db, 'users/owner/notifyPrefs/tucson'), { eventLeadMin: 10, updatedAt: serverTimestamp() }));
+    await assertFails(setDoc(doc(db, 'users/owner/notifyPrefs/tucson'), { sessionReminders: 'none', updatedAt: serverTimestamp() }));
+    await assertFails(setDoc(doc(db, 'users/owner/notifyPrefs/tucson'), {
+      deadlineReminders: Array.from({ length: 21 }, () => ({ anchor: 'due', minutes: 0 })), updatedAt: serverTimestamp(),
     }));
     await assertFails(setDoc(doc(db, 'users/owner/notifyPrefs/console'), { enabled: true, updatedAt: serverTimestamp() }));
     await assertFails(setDoc(doc(db, 'users/owner/notifyPrefs/genie'), { turns: 'yes', updatedAt: serverTimestamp() }));
-    await assertFails(setDoc(doc(db, 'users/owner/notifyPrefs/tucson'), { eventLeadMin: 5000, updatedAt: serverTimestamp() }));
     await assertFails(setDoc(doc(stranger(), 'users/s/notifyPrefs/genie'), { enabled: true, updatedAt: serverTimestamp() }));
   });
 
