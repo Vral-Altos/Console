@@ -680,6 +680,21 @@ describe('MCP management', () => {
     await assertFails(deleteDoc(doc(owner(), 'notion_scopes/director-va')));
   });
 
+  test('Figma scopes: audited, shaped, operator only; Figma requests queue', async () => {
+    await assertSucceeds(change(owner(), 'director-va', 'figma_scope', 'figma_scopes/director-va',
+      { all: false, roots: [{ kind: 'project', id: '456', name: 'Web' }] }, 'f1'));
+    await assertFails(change(owner(), 'director-va', 'figma_scope', 'figma_scopes/director-va',
+      { all: 'yes', roots: [] }));
+    await assertFails(change(owner(), 'director-va', 'notion_scope', 'figma_scopes/director-va',
+      { all: true, roots: [] }));
+    await assertFails(change(stranger(), 'director-va', 'figma_scope', 'figma_scopes/director-va',
+      { all: true, roots: [] }));
+    await assertFails(deleteDoc(doc(owner(), 'figma_scopes/director-va')));
+    const req = { kind: 'figma_browse', query: 'web', status: 'queued', createdAt: serverTimestamp(), by: email };
+    await assertSucceeds(setDoc(doc(owner(), 'mcp_requests/f2'), req));
+    await assertSucceeds(setDoc(doc(owner(), 'mcp_requests/f3'), { ...req, kind: 'figma_check', agent: 'roman' }));
+  });
+
   test('requests are queued by the operator; health is read-only', async () => {
     const req = { kind: 'test', agent: 'roman', server: 'gh', status: 'queued', createdAt: serverTimestamp(), by: email };
     await assertSucceeds(setDoc(doc(owner(), 'mcp_requests/r1'), req));

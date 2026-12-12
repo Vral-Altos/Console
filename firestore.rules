@@ -323,6 +323,16 @@ service cloud.firestore {
         && isAudited(agent, 'notion_scope');
       allow delete: if false;
     }
+    // Figma scopes (teams, projects, files), read by va-mesh on each call.
+    match /figma_scopes/{agent} {
+      allow read: if isOwner();
+      allow create, update: if isOwner() && isAgentName(agent)
+        && request.resource.data.keys().hasOnly(['all', 'roots', 'updatedAt', 'updatedBy', 'auditId'])
+        && request.resource.data.all is bool
+        && isStringList(request.resource.data.roots, 50)
+        && isAudited(agent, 'figma_scope');
+      allow delete: if false;
+    }
     match /mcp_audit/{id} {
       allow read: if isOwner();
       allow create: if isOwner()
@@ -330,16 +340,16 @@ service cloud.firestore {
         && request.resource.data.at == request.time
         && request.resource.data.by == request.auth.token.email
         && isAgentName(request.resource.data.agent)
-        && request.resource.data.kind in ['mcp', 'notion_scope']
+        && request.resource.data.kind in ['mcp', 'notion_scope', 'figma_scope']
         && isShortString(request.resource.data.summary, 2000);
       allow update, delete: if false;
     }
-    // Test, Notion check / browse, Reload: run by the runner (Eventarc).
+    // Test, Notion / Figma check and browse, Reload: run by the runner (Eventarc).
     match /mcp_requests/{id} {
       allow read: if isOwner();
       allow create: if isOwner()
         && request.resource.data.keys().hasOnly(['kind', 'agent', 'server', 'query', 'type', 'status', 'createdAt', 'by'])
-        && request.resource.data.kind in ['test', 'reload', 'notion_check', 'notion_browse']
+        && request.resource.data.kind in ['test', 'reload', 'notion_check', 'notion_browse', 'figma_check', 'figma_browse']
         && (!('agent' in request.resource.data) || isAgentName(request.resource.data.agent))
         && request.resource.data.status == 'queued'
         && request.resource.data.createdAt == request.time
