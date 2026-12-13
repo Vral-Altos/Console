@@ -375,6 +375,7 @@ describe('telemetry', () => {
     await assertSucceeds(setDoc(doc(owner(), 'logs/c'), entry({ source: 'genie' })), 'Genie writes its own trail');
     await assertSucceeds(setDoc(doc(owner(), 'logs/d'), entry({ source: 'tucson' })));
     await assertSucceeds(setDoc(doc(owner(), 'logs/e'), entry({ source: 'chuddy' })), 'Chuddy writes its own trail');
+    await assertSucceeds(setDoc(doc(owner(), 'logs/f'), entry({ source: 'erudite' })), 'Erudite writes its own trail');
   });
 
   test('it cannot pose as a service or keep entries for long', async () => {
@@ -640,6 +641,43 @@ describe('Chuddy', () => {
       await assertFails(getDoc(doc(other, 'chuddy/owner/days/2026-12-11')));
       await assertFails(setDoc(doc(other, 'chuddy/owner/foods/f'), { name: 'x' }));
     }
+  });
+});
+
+describe('Erudite', () => {
+  const ownerEmail = 'siddharth.chitikela@gmail.com';
+  test('the owner keeps their root document and library under their own uid', async () => {
+    const db = owner();
+    await assertSucceeds(setDoc(doc(db, 'erudite/owner'), { email: ownerEmail }));
+    await assertSucceeds(setDoc(doc(db, 'erudite/owner'), { email: ownerEmail, theme: 'dark' }));
+    await assertSucceeds(getDoc(doc(db, 'erudite/owner')));
+    const ref = { url: 'https://a.dev', title: 'A', kind: 'article', sourceType: 'web' };
+    for (const c of ['reading', 'bookmarks', 'collections', 'saved', 'books', 'sources', 'feed']) {
+      await assertSucceeds(setDoc(doc(db, `erudite/owner/${c}/x`), { ref, createdAt: 1 }), c);
+      await assertSucceeds(getDocs(collection(db, `erudite/owner/${c}`)), c);
+    }
+    await assertSucceeds(deleteDoc(doc(db, 'erudite/owner/bookmarks/x')));
+  });
+
+  test('nobody else reads or writes it; no stray collections, fields or themes', async () => {
+    const db = owner();
+    await assertFails(setDoc(doc(db, 'erudite/owner'), { email: 'someone@example.com' }));
+    await assertFails(setDoc(doc(db, 'erudite/owner'), { email: ownerEmail, extra: 1 }));
+    await assertFails(setDoc(doc(db, 'erudite/owner'), { email: ownerEmail, theme: 'neon' }));
+    await assertFails(setDoc(doc(db, 'erudite/someone-else'), { email: ownerEmail }));
+    await assertFails(setDoc(doc(db, 'erudite/owner/notes/x'), { a: 1 }));
+    const big = Object.fromEntries(Array.from({ length: 41 }, (_, i) => [`k${i}`, i]));
+    await assertFails(setDoc(doc(db, 'erudite/owner/saved/x'), big));
+    for (const other of [otherAccount(), unverified(), stranger(), anonymous()]) {
+      await assertFails(getDoc(doc(other, 'erudite/owner')));
+      await assertFails(getDoc(doc(other, 'erudite/owner/reading/x')));
+      await assertFails(setDoc(doc(other, 'erudite/owner/bookmarks/b'), { title: 'x' }));
+    }
+  });
+
+  test('conversations with the erudite agent go in its own chat area', async () => {
+    await assertSucceeds(setDoc(doc(owner(), 'threads/eru'), thread({ agent: 'erudite', folder: 'area/erudite', folderSet: true })));
+    await assertFails(setDoc(doc(owner(), 'threads/eru2'), thread({ agent: 'erudite', folder: 'area/erudite-x', folderSet: true })));
   });
 });
 
