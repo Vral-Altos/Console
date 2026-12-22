@@ -468,6 +468,23 @@ service cloud.firestore {
       allow create, update: if isOwner() && isPlacement(id, request.resource.data);
     }
 
+    // The Processing list (the id is the node's).
+    function isProcessingItem(d) {
+      return d.keys().hasOnly(['reason', 'detail', 'suggestion', 'by', 'createdAt', 'updatedAt', 'snoozedUntil', 'doneAt', 'answer', 'askedAt'])
+        && isShortString(d.reason, 40)
+        && isText(d.get('detail', ''), 2000)
+        && (d.get('suggestion', null) == null || (d.suggestion is map && d.suggestion.keys().hasOnly(['action', 'text', 'params'])))
+        && d.get('by', 'operator') in ['operator', 'tucson', 'audit']
+        && (d.get('answer', null) == null || isText(d.answer, 200))
+        && isOptionalTime(d, 'createdAt') && isOptionalTime(d, 'updatedAt') && isOptionalTime(d, 'snoozedUntil')
+        && isOptionalTime(d, 'doneAt') && isOptionalTime(d, 'askedAt');
+    }
+
+    match /tucson_plan_processing/{id} {
+      allow read, delete: if isOwner();
+      allow create, update: if isOwner() && isProcessingItem(request.resource.data);
+    }
+
     // TUCSON's own edits to the plan (written by tucson_mcp with IAM). The
     // operator reads them and, after reverting one in the app, marks it.
     match /tucson_plan_changes/{id} {

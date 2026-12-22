@@ -435,8 +435,12 @@ describe('TUCSON plan', () => {
       reminders: [{ anchor: 'start', minutes: 15 }, { at: new Date('2026-12-19T01:00:00Z'), message: 'pack' }],
       googleReminders: [10], googleDefault: true, seriesId: 'abc', remindAt: new Date('2026-12-19T01:00:00Z') })));
     await assertSucceeds(updateDoc(doc(db, 'tucson_plan_nodes/r'), { reminders: [], remindAt: null }));
+    // Off the schedule, onto the Processing list.
+    await assertSucceeds(setDoc(doc(db, 'tucson_plan_processing/a'), { reason: 'unscheduled', detail: '', by: 'operator',
+      createdAt: serverTimestamp(), updatedAt: serverTimestamp(), snoozedUntil: null, doneAt: null }));
+    await assertSucceeds(updateDoc(doc(db, 'tucson_plan_processing/a'), { doneAt: serverTimestamp(), answer: 'event' }));
     await assertSucceeds(getDocs(collection(db, 'tucson_plan_nodes')));
-    for (const p of ['tucson_plan_nodes/a', 'tucson_plan_links/l', 'tucson_plan_canvases/c', 'tucson_plan_placements/c__a']) {
+    for (const p of ['tucson_plan_processing/a', 'tucson_plan_nodes/a', 'tucson_plan_links/l', 'tucson_plan_canvases/c', 'tucson_plan_placements/c__a']) {
       await assertSucceeds(deleteDoc(doc(db, p)));
     }
   });
@@ -454,6 +458,8 @@ describe('TUCSON plan', () => {
     await assertFails(setDoc(doc(db, 'tucson_plan_canvases/c'), canvas({ name: '' })));
     await assertFails(setDoc(doc(db, 'tucson_plan_canvases/c'), canvas({ viewScale: 0 })));
     await assertFails(setDoc(doc(db, 'tucson_plan_nodes/a'), node({ color: 'green' })));
+    await assertFails(setDoc(doc(db, 'tucson_plan_processing/a'), { reason: 'unscheduled', by: 'someone' }));
+    await assertFails(setDoc(doc(db, 'tucson_plan_processing/a'), { reason: 'unscheduled', owner: 'x' }));
     await assertFails(setDoc(doc(db, 'tucson_plan_canvases/c'), canvas({ vertical: 'yes' })));
     await assertFails(setDoc(doc(db, 'tucson_plan_canvases/c'), canvas({ hiddenCalendars: 'work' })));
     await assertFails(setDoc(doc(db, 'tucson_plan_nodes/a'), node({ estMinutes: 0 })));
