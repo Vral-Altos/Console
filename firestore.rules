@@ -62,9 +62,10 @@ service cloud.firestore {
         && isFolder(request.resource.data.get('folder', null))
         && request.resource.data.get('purpose', 'other')
              in ['build', 'fix', 'research', 'plan', 'advice', 'ops', 'admin', 'other']
-        && request.resource.data.get('model', 'claude-opus-5-5')
-             in ['claude-opus-5-5', 'claude-sonnet-5-5', 'claude-haiku-5-5']
-        && request.resource.data.get('effort', 'medium') in ['low', 'medium']
+        // service_mesh claude_models.dart (claudeModels, claudeEfforts).
+        && request.resource.data.get('model', 'claude-opus-5-6')
+             in ['claude-opus-5-6', 'claude-sonnet-5-6', 'claude-opus-5-5', 'claude-sonnet-5-5', 'claude-haiku-5-5']
+        && request.resource.data.get('effort', 'medium') in ['low', 'medium', 'high']
         // Full Permissions Granted (DECISIONS.md 19/11/26): on, or absent.
         && request.resource.data.get('permissionMode', 'full') == 'full'
         // The conversation's Claude account (agent_mesh AccountPin): absent

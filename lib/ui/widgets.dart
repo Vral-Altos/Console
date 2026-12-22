@@ -26,7 +26,7 @@ String money(double? v, String? currency) {
 String clockTime(BuildContext context, DateTime t) =>
     TimeOfDay.fromDateTime(t.toLocal()).format(context);
 
-/// Shorter model names: `claude-opus-5-5` → `Opus 5.5`.
+/// Shorter model names: `claude-opus-5-6` → `Opus 5.6`.
 String modelName(String? id) {
   if (id == null) return '';
   final m = RegExp(r'claude-([a-z]+)-(\d+)-(\d+)').firstMatch(id);
