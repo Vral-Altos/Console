@@ -374,10 +374,11 @@ service cloud.firestore {
     }
 
     function isPlanNode(d) {
-      return d.keys().hasOnly(['kind', 'title', 'notes', 'status', 'priority', 'startAt', 'endAt', 'dueAt', 'createdAt', 'updatedAt',
+      return d.keys().hasOnly(['model', 'kind', 'title', 'notes', 'status', 'priority', 'startAt', 'endAt', 'dueAt', 'createdAt', 'updatedAt',
                                'source', 'calendarId', 'eventId', 'link', 'color',
                                'area', 'sequence', 'recurrence', 'pin', 'estMinutes', 'objectives', 'context', 'scheduledEventId',
                                'reminders', 'googleReminders', 'googleDefault', 'seriesId', 'remindAt'])
+        && d.get('model', 0) is int
         && d.kind in ['goal', 'project', 'milestone', 'feature', 'task', 'subtask', 'session', 'event', 'decision', 'note']
         && isText(d.title, 500)
         && isText(d.get('notes', ''), 20000)
@@ -450,7 +451,10 @@ service cloud.firestore {
 
     match /tucson_plan_nodes/{id} {
       allow read, delete: if isOwner();
-      allow create, update: if isOwner() && isPlanNode(request.resource.data);
+      allow create: if isOwner() && isPlanNode(request.resource.data);
+      // A tab open since before an update would lose what newer code wrote.
+      allow update: if isOwner() && isPlanNode(request.resource.data)
+        && request.resource.data.get('model', 0) >= resource.data.get('model', 0);
     }
 
     match /tucson_plan_links/{id} {
@@ -483,6 +487,18 @@ service cloud.firestore {
     match /tucson_plan_processing/{id} {
       allow read, delete: if isOwner();
       allow create, update: if isOwner() && isProcessingItem(request.resource.data);
+    }
+
+    // Questions the operator has answered for good ("it really is an event",
+    // "these two are different"): never asked again.
+    match /tucson_plan_answers/{id} {
+      allow read, delete: if isOwner();
+      allow create, update: if isOwner()
+        && request.resource.data.keys().hasOnly(['key', 'answer', 'by', 'at'])
+        && isShortString(request.resource.data.key, 300)
+        && isText(request.resource.data.answer, 200)
+        && request.resource.data.get('by', 'operator') in ['operator', 'tucson']
+        && isOptionalTime(request.resource.data, 'at');
     }
 
     // TUCSON's own edits to the plan (written by tucson_mcp with IAM). The
