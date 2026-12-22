@@ -568,6 +568,55 @@ service cloud.firestore {
       allow create, delete: if false;
     }
 
+    // TUCSON's proposals (written by tucson_mcp with IAM; drawn on his canvas).
+    // The operator only answers: a pending one is allowed, rejected (whole, or
+    // the parts in `skip`) or advised on; of what was applied while he was away
+    // he says it is seen, or asks for it to be reverted. The server applies.
+    match /tucson_proposals/{id} {
+      allow read: if isOwner();
+      allow update: if isOwner() && (answersProposal() || followsUpProposal());
+      allow create, delete: if false;
+    }
+
+    function answersProposal() {
+      let d = request.resource.data;
+      return resource.data.status == 'pending' && resource.data.get('onCanvas', false) == true
+        && d.diff(resource.data).affectedKeys().hasOnly(['status', 'allow', 'skip', 'advice', 'decidedAt'])
+        && d.status in ['pending', 'accepted', 'rejected', 'advised']
+        && d.get('allow', []) is list && d.get('allow', []).size() <= resource.data.changes.size()
+        && d.get('skip', []) is list && d.get('skip', []).size() <= resource.data.changes.size()
+        && (d.get('advice', '') is string && d.get('advice', '').size() <= 4000)
+        && d.decidedAt == request.time;
+    }
+
+    function followsUpProposal() {
+      let d = request.resource.data;
+      return resource.data.status in ['committed', 'failed', 'stale', 'reverted']
+        && d.diff(resource.data).affectedKeys().hasOnly(['seenAt', 'revertAsked', 'decidedAt'])
+        && d.get('decidedAt', request.time) is timestamp
+        && d.get('seenAt', request.time) is timestamp
+        && (d.get('revertAsked', false) == false || resource.data.status == 'committed' && d.revertAsked == true);
+    }
+
+    // Wakes the runner; it deletes them once settled.
+    match /tucson_proposal_events/{id} {
+      allow create: if isOwner()
+        && request.resource.data.keys().hasOnly(['proposalId', 'kind', 'at'])
+        && isShortString(request.resource.data.proposalId, 128)
+        && request.resource.data.kind in ['answer', 'revert']
+        && request.resource.data.at == request.time;
+      allow read, update, delete: if false;
+    }
+
+    // TUCSON is on his screen (a beat a minute while it is visible).
+    match /tucson_presence/app {
+      allow read: if isOwner();
+      allow create, update: if isOwner()
+        && request.resource.data.keys().hasOnly(['at'])
+        && request.resource.data.at == request.time;
+      allow delete: if false;
+    }
+
     // When the calendar mirror last ran, and how it went.
     match /tucson_plan_sync/{id} {
       allow read: if isOwner();

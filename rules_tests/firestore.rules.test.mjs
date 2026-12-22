@@ -467,6 +467,35 @@ describe('TUCSON plan', () => {
     }
   });
 
+  test('TUCSON proposals: he answers a pending one once; the server does the rest', async () => {
+    const db = owner();
+    const proposal = { status: 'pending', onCanvas: true, summary: 's', reason: 'r', changes: [{ action: 'delete' }, { action: 'create' }], diff: ['a', 'b'], createdAt: new Date() };
+    const put = (id, d) => env.withSecurityRulesDisabled((c) => setDoc(doc(c.firestore(), `tucson_proposals/${id}`), { ...proposal, ...d }));
+    await put('p', {});
+    await put('auto', { status: 'committed', auto: true });
+    await put('internal', { onCanvas: false });
+    const p = doc(db, 'tucson_proposals/p');
+    await assertSucceeds(getDoc(p));
+    await assertFails(getDoc(doc(stranger(), 'tucson_proposals/p')));
+    await assertFails(setDoc(doc(db, 'tucson_proposals/new'), proposal));
+    await assertFails(updateDoc(p, { status: 'committed', decidedAt: serverTimestamp() }));
+    await assertFails(updateDoc(p, { status: 'accepted', changes: [], decidedAt: serverTimestamp() }));
+    await assertFails(updateDoc(doc(db, 'tucson_proposals/internal'), { status: 'accepted', decidedAt: serverTimestamp() }));
+    await assertSucceeds(updateDoc(p, { skip: [0], decidedAt: serverTimestamp() }));
+    await assertSucceeds(updateDoc(p, { status: 'rejected', decidedAt: serverTimestamp() }));
+    await assertFails(updateDoc(p, { status: 'accepted', decidedAt: serverTimestamp() }));
+    const auto = doc(db, 'tucson_proposals/auto');
+    await assertFails(updateDoc(auto, { status: 'pending', decidedAt: serverTimestamp() }));
+    await assertSucceeds(updateDoc(auto, { seenAt: serverTimestamp() }));
+    await assertSucceeds(updateDoc(auto, { revertAsked: true, decidedAt: serverTimestamp() }));
+    await assertFails(updateDoc(p, { revertAsked: true, decidedAt: serverTimestamp() }));
+    await assertSucceeds(setDoc(doc(db, 'tucson_proposal_events/e'), { proposalId: 'p', kind: 'answer', at: serverTimestamp() }));
+    await assertFails(setDoc(doc(db, 'tucson_proposal_events/f'), { proposalId: 'p', kind: 'commit', at: serverTimestamp() }));
+    await assertSucceeds(setDoc(doc(db, 'tucson_presence/app'), { at: serverTimestamp() }));
+    await assertFails(setDoc(doc(db, 'tucson_presence/app'), { at: new Date(0) }));
+    await assertFails(setDoc(doc(stranger(), 'tucson_presence/app'), { at: serverTimestamp() }));
+  });
+
   test('malformed documents are refused', async () => {
     const db = owner();
     await assertFails(setDoc(doc(db, 'tucson_plan_nodes/a'), node({ kind: 'epic' })));
