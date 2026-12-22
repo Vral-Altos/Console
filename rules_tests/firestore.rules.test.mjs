@@ -451,6 +451,17 @@ describe('TUCSON plan', () => {
     await assertFails(setDoc(doc(db, 'tucson_plan_nodes/a'), node({ rollouts: 'r' })));
     await assertFails(setDoc(doc(db, 'tucson_plan_rollouts/r'), { ...rollout, status: 'maybe' }));
     await assertFails(setDoc(doc(db, 'tucson_plan_rollouts/r'), { ...rollout, owner: 'x' }));
+    const context = { name: 'after coffee', color: '#C98B4B', priority: 0, tierDelta: -1, enabled: true, notes: '', by: 'operator', reason: '', createdAt: serverTimestamp(), updatedAt: null,
+      rules: [{ type: 'event', match: 'coffee', fromMinutes: 20, toMinutes: 180 }] };
+    const settings = { utcOffsetMinutes: 480, shiftTitlePrefix: 'Shift', offDay1Start: 660, bufferMinutes: 10, areaCalendars: { project: 'c' }, defaultCalendar: 'primary' };
+    await assertSucceeds(setDoc(doc(db, 'tucson_contexts/c'), context));
+    await assertSucceeds(setDoc(doc(db, 'tucson_contexts/settings'), settings));
+    await assertFails(setDoc(doc(db, 'tucson_contexts/c'), { ...context, color: 'red' }));
+    await assertFails(setDoc(doc(db, 'tucson_contexts/c'), { ...context, tier: 9 }));
+    await assertFails(setDoc(doc(db, 'tucson_contexts/c'), settings));
+    await assertFails(deleteDoc(doc(db, 'tucson_contexts/settings')));
+    await assertFails(getDoc(doc(stranger(), 'tucson_contexts/c')));
+    await assertSucceeds(deleteDoc(doc(db, 'tucson_contexts/c')));
     for (const p of ['tucson_plan_rollouts/r', 'tucson_plan_answers/event:gym', 'tucson_plan_processing/a', 'tucson_plan_nodes/a', 'tucson_plan_links/l', 'tucson_plan_canvases/c', 'tucson_plan_placements/c__a']) {
       await assertSucceeds(deleteDoc(doc(db, p)));
     }
