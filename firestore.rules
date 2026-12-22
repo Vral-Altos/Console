@@ -377,7 +377,7 @@ service cloud.firestore {
       return d.keys().hasOnly(['model', 'kind', 'title', 'notes', 'status', 'priority', 'startAt', 'endAt', 'dueAt', 'createdAt', 'updatedAt',
                                'source', 'calendarId', 'eventId', 'link', 'color',
                                'area', 'sequence', 'recurrence', 'pin', 'estMinutes', 'objectives', 'context', 'scheduledEventId',
-                               'reminders', 'googleReminders', 'googleDefault', 'seriesId', 'remindAt'])
+                               'reminders', 'googleReminders', 'googleDefault', 'seriesId', 'remindAt', 'rollouts'])
         && d.get('model', 0) is int
         && d.kind in ['goal', 'project', 'milestone', 'feature', 'task', 'subtask', 'session', 'event', 'decision', 'note']
         && isText(d.title, 500)
@@ -408,6 +408,7 @@ service cloud.firestore {
         && (d.get('googleReminders', null) == null || (d.googleReminders is list && d.googleReminders.size() <= 20))
         && (d.get('googleDefault', null) == null || d.googleDefault is bool)
         && (d.get('seriesId', null) == null || isShortString(d.seriesId, 1024))
+        && (d.get('rollouts', null) == null || (d.rollouts is list && d.rollouts.size() <= 50))
         && isOptionalTime(d, 'remindAt');
     }
 
@@ -499,6 +500,26 @@ service cloud.firestore {
         && isText(request.resource.data.answer, 200)
         && request.resource.data.get('by', 'operator') in ['operator', 'tucson']
         && isOptionalTime(request.resource.data, 'at');
+    }
+
+    // Rollouts: possible sequences of events, told apart by their preconditions.
+    match /tucson_plan_rollouts/{id} {
+      allow read, delete: if isOwner();
+      allow create, update: if isOwner() && isRollout(request.resource.data);
+    }
+
+    function isRollout(d) {
+      return d.keys().hasOnly(['name', 'conditions', 'status', 'order', 'set', 'branchId', 'omits', 'notes', 'by', 'createdAt', 'updatedAt'])
+        && isShortString(d.name, 200)
+        && d.conditions is list && d.conditions.size() <= 20
+        && d.status in ['possible', 'taken', 'rejected']
+        && d.order is number
+        && (d.get('set', null) == null || isShortString(d.set, 200))
+        && (d.get('branchId', null) == null || isShortString(d.branchId, 200))
+        && (d.get('omits', null) == null || (d.omits is list && d.omits.size() <= 500))
+        && isText(d.get('notes', ''), 10000)
+        && d.get('by', 'operator') in ['operator', 'tucson']
+        && isOptionalTime(d, 'createdAt') && isOptionalTime(d, 'updatedAt');
     }
 
     // TUCSON's own edits to the plan (written by tucson_mcp with IAM). The

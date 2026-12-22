@@ -445,7 +445,13 @@ describe('TUCSON plan', () => {
     await assertSucceeds(updateDoc(doc(db, 'tucson_plan_processing/a'), { doneAt: serverTimestamp(), answer: 'event' }));
     await assertSucceeds(getDocs(collection(db, 'tucson_plan_nodes')));
     await assertSucceeds(setDoc(doc(db, 'tucson_plan_answers/event:gym'), { key: 'event:gym', answer: 'It really is an event', by: 'operator', at: serverTimestamp() }));
-    for (const p of ['tucson_plan_answers/event:gym', 'tucson_plan_processing/a', 'tucson_plan_nodes/a', 'tucson_plan_links/l', 'tucson_plan_canvases/c', 'tucson_plan_placements/c__a']) {
+    const rollout = { name: 'Rain', conditions: ['it rains'], status: 'possible', order: 1, set: 'w', omits: ['a'], notes: '', by: 'operator', createdAt: serverTimestamp(), updatedAt: null };
+    await assertSucceeds(setDoc(doc(db, 'tucson_plan_rollouts/r'), rollout));
+    await assertSucceeds(setDoc(doc(db, 'tucson_plan_nodes/a'), node({ rollouts: ['r'] })));
+    await assertFails(setDoc(doc(db, 'tucson_plan_nodes/a'), node({ rollouts: 'r' })));
+    await assertFails(setDoc(doc(db, 'tucson_plan_rollouts/r'), { ...rollout, status: 'maybe' }));
+    await assertFails(setDoc(doc(db, 'tucson_plan_rollouts/r'), { ...rollout, owner: 'x' }));
+    for (const p of ['tucson_plan_rollouts/r', 'tucson_plan_answers/event:gym', 'tucson_plan_processing/a', 'tucson_plan_nodes/a', 'tucson_plan_links/l', 'tucson_plan_canvases/c', 'tucson_plan_placements/c__a']) {
       await assertSucceeds(deleteDoc(doc(db, p)));
     }
   });
@@ -487,6 +493,7 @@ describe('TUCSON plan', () => {
     for (const db of [otherAccount(), unverified(), stranger(), anonymous()]) {
       await assertFails(getDoc(doc(db, 'tucson_plan_nodes/a')));
       await assertFails(setDoc(doc(db, 'tucson_plan_nodes/b'), node()));
+      await assertFails(getDoc(doc(db, 'tucson_plan_rollouts/r')));
       await assertFails(deleteDoc(doc(db, 'tucson_plan_nodes/a')));
       await assertFails(setDoc(doc(db, 'tucson_plan_placements/c__a'), { canvasId: 'c', nodeId: 'a', x: 0, y: 0 }));
     }
