@@ -61,7 +61,7 @@ final clockProvider = StreamProvider<DateTime>(
 );
 
 /// The Console's pages.
-enum ConsolePage { overview, projects, topology, billing, logs, system }
+enum ConsolePage { overview, projects, ironforge, topology, billing, logs, system }
 
 final pageProvider = NotifierProvider<PageNotifier, ConsolePage>(PageNotifier.new);
 

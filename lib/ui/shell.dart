@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
-import 'package:chat_mesh/chat_mesh.dart' show activeMessagesProvider, ChatMessage;
+import 'package:chat_mesh/chat_mesh.dart' show activeMessagesProvider, ChatMessage, ForgeView, needsYouProvider;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../data/models.dart';
@@ -18,14 +18,17 @@ typedef _Dest = ({ConsolePage page, IconData icon, IconData selected, String lab
 const _destinations = <_Dest>[
   (page: ConsolePage.overview, icon: Icons.space_dashboard_outlined, selected: Icons.space_dashboard, label: 'Overview'),
   (page: ConsolePage.projects, icon: Icons.folder_outlined, selected: Icons.folder, label: 'Projects'),
+  (page: ConsolePage.ironforge, icon: Icons.hardware_outlined, selected: Icons.hardware, label: 'Ironforge'),
   (page: ConsolePage.topology, icon: Icons.hub_outlined, selected: Icons.hub, label: 'Topology'),
   (page: ConsolePage.billing, icon: Icons.payments_outlined, selected: Icons.payments, label: 'Billing'),
   (page: ConsolePage.logs, icon: Icons.receipt_long_outlined, selected: Icons.receipt_long, label: 'Logs'),
   (page: ConsolePage.system, icon: Icons.tune_outlined, selected: Icons.tune, label: 'System'),
 ];
 
+void _openThread(String id) => openInGenie(threadId: id);
+
 /// The Console's frame: a sidebar on wide screens, a bottom bar on phones.
-/// Ctrl/⌘+K opens Genie (the chat); Ctrl/⌘+1…6 switch pages.
+/// Ctrl/⌘+K opens Genie (the chat); Ctrl/⌘+1…7 switch pages.
 class Shell extends ConsumerWidget {
   const Shell({super.key});
 
@@ -37,14 +40,16 @@ class Shell extends ConsumerWidget {
     final keyboard = MediaQuery.viewInsetsOf(context).bottom > 0;
     final active = ref.watch(activeMessagesProvider).value ?? const <ChatMessage>[];
     final approvals = (ref.watch(approvalsProvider).value ?? const <Approval>[]).where((a) => a.status == 'pending').length;
+    final needs = ref.watch(needsYouProvider).length;
     final badges = {
+      ConsolePage.ironforge: needs == 0 ? null : '$needs',
       ConsolePage.system: approvals == 0 ? null : '$approvals',
     };
 
     void go(ConsolePage p) => ref.read(pageProvider.notifier).go(p);
     final body = IndexedStack(
       index: page.index,
-      children: const [OverviewPage(), ProjectsPage(), TopologyPage(), BillingPage(), LogsPage(), SystemPage()],
+      children: const [OverviewPage(), ProjectsPage(), ForgeView(onOpenThread: _openThread), TopologyPage(), BillingPage(), LogsPage(), SystemPage()],
     );
 
     return CallbackShortcuts(
