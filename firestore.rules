@@ -282,6 +282,17 @@ service cloud.firestore {
       allow create, delete: if false;
     }
 
+    // Ironforge (Ironforge/docs/blueprint.md §5): Genie shows it; only the
+    // forge writes it, with IAM. What the operator decides goes through
+    // `approvals` above. Messages to running sessions and the watch loop's
+    // marks are the forge's own.
+    match /forge_projects/{id} { allow read: if isOwner(); allow write: if false; }
+    match /forge_sessions/{id} { allow read: if isOwner(); allow write: if false; }
+    match /forge_grants/{id} { allow read: if isOwner(); allow write: if false; }
+    match /forge_events/{id} { allow read: if isOwner(); allow write: if false; }
+    match /forge_settings/{id} { allow read: if isOwner(); allow write: if false; }
+    match /forge_releases/{id} { allow read: if isOwner(); allow write: if false; }
+
     // MCP management in Genie (agent_mesh mcp_admin.dart, notion_tools.dart).
     // Every change to an agent's MCP setup or Notion scope is written in one
     // batch with its audit entry (mcp_audit/{auditId}: who, when, what);
@@ -377,8 +388,12 @@ service cloud.firestore {
       return d.keys().hasOnly(['model', 'kind', 'title', 'notes', 'status', 'priority', 'startAt', 'endAt', 'dueAt', 'createdAt', 'updatedAt',
                                'source', 'calendarId', 'eventId', 'link', 'color',
                                'area', 'sequence', 'recurrence', 'pin', 'estMinutes', 'objectives', 'context', 'scheduledEventId',
-                               'reminders', 'googleReminders', 'googleDefault', 'seriesId', 'remindAt', 'rollouts'])
+                               'reminders', 'googleReminders', 'googleDefault', 'seriesId', 'remindAt', 'rollouts', 'executor'])
         && d.get('model', 0) is int
+        // Agent work (Ironforge) takes no time in the operator's calendar.
+        && (!('executor' in d) || d.executor == null || (d.executor == 'ironforge'
+            && (!(d.kind in ['task', 'subtask', 'session'])
+                || (d.get('startAt', null) == null && d.get('endAt', null) == null && d.get('eventId', null) == null))))
         && d.kind in ['goal', 'project', 'milestone', 'feature', 'task', 'subtask', 'session', 'event', 'decision', 'note']
         && isText(d.title, 500)
         && isText(d.get('notes', ''), 20000)

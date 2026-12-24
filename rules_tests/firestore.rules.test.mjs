@@ -804,3 +804,34 @@ describe('MCP management', () => {
     await assertFails(setDoc(doc(owner(), 'agent_mcp_health/roman'), { servers: {} }));
   });
 });
+
+describe('Ironforge', () => {
+  const collections = ['forge_projects', 'forge_sessions', 'forge_grants', 'forge_events', 'forge_settings', 'forge_releases'];
+
+  test('the operator reads it, nobody writes it', async () => {
+    await env.withSecurityRulesDisabled(async (c) => {
+      for (const n of [...collections, 'forge_messages', 'forge_watch']) await setDoc(doc(c.firestore(), `${n}/a`), { state: 'running' });
+    });
+    for (const n of collections) {
+      await assertSucceeds(getDoc(doc(owner(), `${n}/a`)));
+      await assertSucceeds(getDocs(collection(owner(), n)));
+      for (const db of [otherAccount(), unverified(), stranger(), anonymous()]) await assertFails(getDoc(doc(db, `${n}/a`)));
+      await assertFails(updateDoc(doc(owner(), `${n}/a`), { state: 'closed' }));
+      await assertFails(setDoc(doc(owner(), `${n}/b`), { state: 'ready' }));
+      await assertFails(deleteDoc(doc(owner(), `${n}/a`)));
+    }
+    for (const n of ['forge_messages', 'forge_watch']) {
+      await assertFails(getDoc(doc(owner(), `${n}/a`)));
+      await assertFails(setDoc(doc(owner(), `${n}/b`), { text: 'hi' }));
+    }
+  });
+
+  test('agent work in the plan has no time and no event', async () => {
+    const node = (extra = {}) => ({ model: 5, kind: 'task', title: 'Build', executor: 'ironforge', startAt: null, endAt: null, ...extra });
+    await assertSucceeds(setDoc(doc(owner(), 'tucson_plan_nodes/w'), node({ dueAt: new Date('2026-12-30') })));
+    await assertFails(setDoc(doc(owner(), 'tucson_plan_nodes/w2'), node({ startAt: new Date('2026-12-30') })));
+    await assertFails(setDoc(doc(owner(), 'tucson_plan_nodes/w3'), node({ kind: 'session', source: 'calendar', calendarId: 'p', eventId: 'e' })));
+    await assertFails(setDoc(doc(owner(), 'tucson_plan_nodes/w4'), node({ executor: 'someone' })));
+    await assertFails(setDoc(doc(owner(), 'tucson_plan_nodes/w'), { model: 4, kind: 'task', title: 'Build' }));
+  });
+});
