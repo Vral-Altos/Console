@@ -947,4 +947,30 @@ describe('Ironforge', () => {
     await assertFails(setDoc(doc(owner(), 'forge_keys/a'), key));
     await assertFails(deleteDoc(doc(owner(), 'forge_keys/a')));
   });
+
+  test("Genie's words: a message may carry a signature, in its shape only", async () => {
+    const signed = { key: 'k', payload: '{}', signature: 's' };
+    await assertSucceeds(setDoc(doc(owner(), 'messages/w1'), message({ signed })));
+    await assertFails(setDoc(doc(owner(), 'messages/w2'), message({ signed: { ...signed, more: 1 } })));
+    await assertFails(setDoc(doc(owner(), 'messages/w3'), message({ signed: 'yes' })));
+    await assertFails(setDoc(doc(otherAccount(), 'messages/w4'), message({ signed })));
+  });
+
+  test("Genie's browsers: let in with a proof, taken back for good, all switched off", async () => {
+    const proof = { key: 'k', data: 'd', client: 'c', signature: 's' };
+    const key = { publicKey: 'MFk', label: 'Safari', statement: 'Let', proof, createdAt: serverTimestamp() };
+    await assertFails(setDoc(doc(otherAccount(), 'genie_keys/a'), key));
+    await assertFails(setDoc(doc(owner(), 'genie_keys/a'), { ...key, proof: { key: 'k' } }));
+    await assertFails(setDoc(doc(owner(), 'genie_keys/a'), { ...key, projects: [] }));
+    await assertSucceeds(setDoc(doc(owner(), 'genie_keys/a'), key));
+    await assertSucceeds(setDoc(doc(owner(), 'genie_keys/a'), { ...key, statement: 'Let again' }));
+    await assertFails(updateDoc(doc(otherAccount(), 'genie_keys/a'), { revokedAt: serverTimestamp() }));
+    await assertSucceeds(updateDoc(doc(owner(), 'genie_keys/a'), { revokedAt: serverTimestamp() }));
+    await assertFails(setDoc(doc(owner(), 'genie_keys/a'), key));
+    await assertFails(deleteDoc(doc(owner(), 'genie_keys/a')));
+    await assertSucceeds(setDoc(doc(owner(), 'genie_keys/off'), { at: serverTimestamp() }));
+    await assertSucceeds(setDoc(doc(owner(), 'genie_keys/off'), { at: serverTimestamp() }));
+    await assertFails(setDoc(doc(owner(), 'genie_keys/off'), { at: new Date(0) }));
+    await assertFails(setDoc(doc(otherAccount(), 'genie_keys/off'), { at: serverTimestamp() }));
+  });
 });
