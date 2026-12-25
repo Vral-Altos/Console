@@ -114,7 +114,9 @@ service cloud.firestore {
       // Attachments (files in the attachments bucket, storage.rules) and
       // @mentions: at most 10 each; with files the text may be empty.
       allow create: if isOwner()
-        && request.resource.data.keys().hasOnly(['threadId', 'role', 'kind', 'text', 'status', 'createdAt', 'attachments', 'mentions', 'priority', 'interrupt'])
+        && request.resource.data.keys().hasOnly(['threadId', 'role', 'kind', 'text', 'status', 'createdAt', 'attachments', 'mentions', 'priority', 'interrupt', 'signed'])
+        // Genie's app signs who typed what; the gate checks it (Ironforge words.dart).
+        && (!('signed' in request.resource.data) || isSignedWords(request.resource.data.signed))
         && request.resource.data.role == 'operator'
         // "Send now" (⌘↵): runs before the thread's other queued messages.
         && request.resource.data.get('priority', true) == true
@@ -292,6 +294,32 @@ service cloud.firestore {
       return v is map && v.keys().hasOnly(['key', 'data', 'client', 'signature']) && v.size() == 4
         && isShortString(v.key, 1024) && isShortString(v.data, 2048)
         && isShortString(v.client, 4096) && isShortString(v.signature, 512);
+    }
+
+    // A message's signature by a browser of the operator's.
+    function isSignedWords(v) {
+      return v is map && v.keys().hasOnly(['key', 'payload', 'signature']) && v.size() == 3
+        && isShortString(v.key, 64) && isShortString(v.payload, 200000) && isShortString(v.signature, 128);
+    }
+
+    // Browsers that speak for the operator in Genie, each let in with the
+    // passkey (the gate checks the proof, Ironforge heed.dart), and `off`: when
+    // all of it was switched off. A browser taken back stays so.
+    match /genie_keys/{id} {
+      allow read: if isOwner();
+      allow create, update: if isOwner() && (id == 'off'
+        ? request.resource.data.keys().hasOnly(['at']) && request.resource.data.at == request.time
+        : (resource == null || !('revokedAt' in resource.data))
+          && request.resource.data.keys().hasOnly(['publicKey', 'label', 'statement', 'proof', 'createdAt'])
+          && isShortString(request.resource.data.publicKey, 200)
+          && isShortString(request.resource.data.label, 80)
+          && isShortString(request.resource.data.statement, 1000)
+          && isProof(request.resource.data.proof)
+          && request.resource.data.createdAt == request.time);
+      allow update: if isOwner() && id != 'off'
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['revokedAt'])
+        && request.resource.data.revokedAt == request.time;
+      allow delete: if false;
     }
 
     // Agents' approval requests: the operator only approves or rejects.
