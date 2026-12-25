@@ -30,15 +30,23 @@ service cloud.firestore {
         || v.matches('^project/[a-z0-9][a-z0-9-]{0,79}$'));
     }
 
+    // The Task or Deliverable of TUCSON's plan a conversation is about
+    // (encephalon PlanFiling); null: none.
+    function isPlanItem(v) {
+      return v == null || (v is string && v.matches('^tucson:[A-Za-z0-9_-]{1,128}$'));
+    }
+
     // Conversations: created by the apps, maintained by the workers (cost,
-    // name: `ChatNamer`). The operator may file them: folder, purpose, topic
-    // (`title`); `folderSet` / `titleSet` keep the namer off.
+    // name: `ChatNamer`). The operator may file them: plan item, folder, purpose,
+    // topic (`title`); `itemSet` / `folderSet` / `titleSet` keep the namer off.
     match /threads/{threadId} {
       allow read: if isOwner();
       // A Claude Code session (DECISIONS.md 02/12/26, night): kind `code`,
       // agent `code`, the repository's path; the Mac worker checks the path.
       allow create: if isOwner()
-        && request.resource.data.keys().hasOnly(['agent', 'title', 'createdAt', 'updatedAt', 'closed', 'folder', 'folderSet', 'kind', 'cwd'])
+        && request.resource.data.keys().hasOnly(['agent', 'title', 'createdAt', 'updatedAt', 'closed', 'folder', 'folderSet', 'item', 'itemSet', 'kind', 'cwd'])
+        && isPlanItem(request.resource.data.get('item', null))
+        && request.resource.data.get('itemSet', false) is bool
         && request.resource.data.agent.matches('^[a-z0-9][a-z0-9_-]{0,40}$')
         && (!('kind' in request.resource.data) || (request.resource.data.kind == 'code'
           && request.resource.data.agent == 'code'
@@ -53,12 +61,14 @@ service cloud.firestore {
         && request.resource.data.get('folderSet', false) is bool;
       allow update: if isOwner()
         && request.resource.data.diff(resource.data).affectedKeys()
-             .hasOnly(['title', 'titleSet', 'pinned', 'archived', 'folder', 'folderSet', 'purpose', 'model', 'effort', 'permissionMode', 'account'])
+             .hasOnly(['title', 'titleSet', 'pinned', 'archived', 'folder', 'folderSet', 'item', 'itemSet', 'purpose', 'model', 'effort', 'permissionMode', 'account'])
         && isShortString(request.resource.data.title, 200)
         && request.resource.data.get('pinned', false) is bool
         && request.resource.data.get('archived', false) is bool
         && request.resource.data.get('titleSet', false) is bool
         && request.resource.data.get('folderSet', false) is bool
+        && isPlanItem(request.resource.data.get('item', null))
+        && request.resource.data.get('itemSet', false) is bool
         && isFolder(request.resource.data.get('folder', null))
         && request.resource.data.get('purpose', 'other')
              in ['build', 'fix', 'research', 'plan', 'advice', 'ops', 'admin', 'other']

@@ -153,6 +153,18 @@ describe('threads', () => {
     await assertSucceeds(updateDoc(doc(owner(), 'threads/t1'), { title: 'Topic', titleSet: true }));
   });
 
+  test('the operator files a thread under a plan item, or under none', async () => {
+    await assertSucceeds(setDoc(doc(owner(), 'threads/i'), thread({ item: 'tucson:0vurG8Ddm5kHtQIVuSTo', itemSet: true })));
+    await assertSucceeds(updateDoc(doc(owner(), 'threads/t1'), { item: 'tucson:abc', itemSet: true, folder: 'project/vral-altos' }));
+    await assertSucceeds(updateDoc(doc(owner(), 'threads/t1'), { item: null, itemSet: true }));
+    await assertFails(updateDoc(doc(owner(), 'threads/t1'), { item: 'soc:abc', itemSet: true }));
+    await assertFails(updateDoc(doc(owner(), 'threads/t1'), { item: 'tucson:a/b' }));
+    await assertFails(updateDoc(doc(owner(), 'threads/t1'), { item: 7 }));
+    await assertFails(updateDoc(doc(owner(), 'threads/t1'), { itemSet: 'yes' }));
+    await assertFails(updateDoc(doc(owner(), 'threads/t1'), { filedTurns: 1 }));
+    await assertFails(updateDoc(doc(stranger(), 'threads/t1'), { item: 'tucson:abc', itemSet: true }));
+  });
+
   test('the operator picks a conversation\'s model and effort, from the offered ones', async () => {
     await assertSucceeds(updateDoc(doc(owner(), 'threads/t1'), { model: 'claude-sonnet-5-5', effort: 'low' }));
     await assertSucceeds(updateDoc(doc(owner(), 'threads/t1'), { model: 'claude-opus-5-6', effort: 'medium' }));
