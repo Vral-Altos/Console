@@ -19,12 +19,12 @@ dependencies:
   chat_mesh:
     git:
       url: https://github.com/Vral-Altos/VA-Meshes.git
-      ref: bcb8ce04eb05125e2a4800ef2fc808beb1e8f74a
+      ref: a74c607608257caae7c17d30cabe7dffc6958636
       path: chat_mesh
   ui_mesh:
     git:
       url: https://github.com/Vral-Altos/VA-Meshes.git
-      ref: bcb8ce04eb05125e2a4800ef2fc808beb1e8f74a
+      ref: a74c607608257caae7c17d30cabe7dffc6958636
       path: ui_mesh
   url_launcher: ^6.3.3
   web: ^1.1.1

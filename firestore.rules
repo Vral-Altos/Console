@@ -271,14 +271,25 @@ service cloud.firestore {
       allow update, delete: if false;
     }
 
+    function isProof(v) {
+      return v is map && v.keys().hasOnly(['key', 'data', 'client', 'signature']) && v.size() == 4
+        && isShortString(v.key, 1024) && isShortString(v.data, 2048)
+        && isShortString(v.client, 4096) && isShortString(v.signature, 512);
+    }
+
     // Agents' approval requests: the operator only approves or rejects.
     match /approvals/{id} {
       allow read: if isOwner();
       allow update: if isOwner()
         && resource.data.status == 'pending'
-        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'decidedAt'])
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'decidedAt', 'proof'])
         && request.resource.data.status in ['approved', 'rejected']
-        && request.resource.data.decidedAt == request.time;
+        && request.resource.data.decidedAt == request.time
+        // Ironforge's questions have a statement: a yes to one is signed with
+        // the operator's passkey, which the forge checks (operator.dart).
+        && (request.resource.data.status == 'approved' && 'statement' in resource.data
+            ? isProof(request.resource.data.get('proof', null))
+            : !('proof' in request.resource.data));
       allow create, delete: if false;
     }
 
@@ -292,6 +303,18 @@ service cloud.firestore {
     match /forge_events/{id} { allow read: if isOwner(); allow write: if false; }
     match /forge_settings/{id} { allow read: if isOwner(); allow write: if false; }
     match /forge_releases/{id} { allow read: if isOwner(); allow write: if false; }
+    match /forge_alerts/{id} { allow read: if isOwner(); allow write: if false; }
+    // The public half of a new passkey. It counts only once it is part of the
+    // forge's own code, so nothing is gained by writing one here.
+    match /forge_keys/{id} {
+      allow read: if isOwner();
+      allow create: if isOwner()
+        && request.resource.data.keys().hasOnly(['publicKey', 'label', 'createdAt'])
+        && isShortString(request.resource.data.publicKey, 200)
+        && isShortString(request.resource.data.label, 40)
+        && request.resource.data.createdAt == request.time;
+      allow update, delete: if false;
+    }
 
     // MCP management in Genie (agent_mesh mcp_admin.dart, notion_tools.dart).
     // Every change to an agent's MCP setup or Notion scope is written in one

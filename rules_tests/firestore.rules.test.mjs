@@ -806,7 +806,7 @@ describe('MCP management', () => {
 });
 
 describe('Ironforge', () => {
-  const collections = ['forge_projects', 'forge_sessions', 'forge_grants', 'forge_events', 'forge_settings', 'forge_releases'];
+  const collections = ['forge_projects', 'forge_sessions', 'forge_grants', 'forge_events', 'forge_settings', 'forge_releases', 'forge_alerts'];
 
   test('the operator reads it, nobody writes it', async () => {
     await env.withSecurityRulesDisabled(async (c) => {
@@ -824,6 +824,32 @@ describe('Ironforge', () => {
       await assertFails(getDoc(doc(owner(), `${n}/a`)));
       await assertFails(setDoc(doc(owner(), `${n}/b`), { text: 'hi' }));
     }
+  });
+
+  test('a yes to a statement carries the passkey\'s signature; a plain one does not', async () => {
+    const proof = { key: 'k', data: 'd', client: 'c', signature: 's' };
+    const put = (id, d) => env.withSecurityRulesDisabled((c) => setDoc(doc(c.firestore(), `approvals/${id}`), { status: 'pending', action: 'x', ...d }));
+    const yes = (more = {}) => ({ status: 'approved', decidedAt: serverTimestamp(), ...more });
+    await put('s', { statement: 'Start.' });
+    await put('p', {});
+    await assertFails(updateDoc(doc(owner(), 'approvals/s'), yes()));
+    await assertFails(updateDoc(doc(owner(), 'approvals/s'), yes({ proof: { ...proof, more: 'x' } })));
+    await assertFails(updateDoc(doc(owner(), 'approvals/s'), yes({ proof, statement: 'Another.' })));
+    await assertFails(updateDoc(doc(otherAccount(), 'approvals/s'), yes({ proof })));
+    await assertSucceeds(updateDoc(doc(owner(), 'approvals/s'), yes({ proof })));
+    await assertFails(updateDoc(doc(owner(), 'approvals/p'), yes({ proof })));
+    await assertSucceeds(updateDoc(doc(owner(), 'approvals/p'), yes()));
+    await put('n', { statement: 'Start.' });
+    await assertSucceeds(updateDoc(doc(owner(), 'approvals/n'), { status: 'rejected', decidedAt: serverTimestamp() }));
+  });
+
+  test('a new passkey: its public half, once, by the operator', async () => {
+    const key = { publicKey: 'MFk', label: 'passkey', createdAt: serverTimestamp() };
+    await assertFails(setDoc(doc(otherAccount(), 'forge_keys/a'), key));
+    await assertFails(setDoc(doc(owner(), 'forge_keys/a'), { ...key, projects: [] }));
+    await assertSucceeds(setDoc(doc(owner(), 'forge_keys/a'), key));
+    await assertFails(setDoc(doc(owner(), 'forge_keys/a'), key));
+    await assertFails(deleteDoc(doc(owner(), 'forge_keys/a')));
   });
 
   test('agent work in the plan has no time and no event', async () => {
