@@ -714,6 +714,17 @@ service cloud.firestore {
         && d.areaCalendars is map && d.areaCalendars.size() <= 50;
     }
 
+    // What agents have for the operator that can wait (written with IAM,
+    // meshes/agent_mesh AgentUpdates): he reads it in TUCSON's Notifications
+    // and says it is dealt with.
+    match /agent_updates/{id} {
+      allow read: if isOwner();
+      allow update: if isOwner()
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['doneAt'])
+        && request.resource.data.doneAt == request.time;
+      allow create, delete: if false;
+    }
+
     // TUCSON's own edits to the plan (written by tucson_mcp with IAM). The
     // operator reads them and, after reverting one in the app, marks it.
     match /tucson_plan_changes/{id} {
