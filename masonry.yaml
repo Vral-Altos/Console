@@ -1,0 +1,40 @@
+# How Masonry works here (Ironforge/contracts/masonry.schema.json). `masonry map` shows what each block covers.
+v: 1
+project: vral-altos
+setup:
+  # Packages, and what comes from other repositories (`forge deps`, Ironforge/forge/README.md).
+  - { id: deps, run: "forge deps", inputs: ["**/pubspec.yaml", "**/pubspec.lock"] }
+  - { id: generated, run: "dart run build_runner build", inputs: ["lib/**/*.dart", "pubspec.lock", "build.yaml"], outputs: ["lib/**/*.g.dart", "lib/**/*.freezed.dart"] }
+  - { id: rules, root: rules_tests, run: "npm ci --prefer-offline --no-audit --no-fund", inputs: ["rules_tests/package-lock.json"], outputs: ["rules_tests/node_modules"] }
+blocks:
+  - id: app
+    paths: ["**"]
+    language: dart
+    checks:
+      - { id: analyze, level: 0, run: "flutter analyze --no-pub" }
+      - { id: test, level: 1, run: "flutter test --no-pub {tests}", select: tests, timeout: 900 }
+  # Who may read and write the platform database: every app of Vral Altos relies on it.
+  - id: rules
+    paths: ["*.rules", "firebase.json", "rules_tests/**"]
+    language: typescript
+    root: rules_tests
+    checks:
+      # Not here: storage.rules and project_files.rules, whose tests need firebase-tools' Storage emulator.
+      - { id: firestore, level: 1, run: "node with_emulator.mjs node --test firestore.rules.test.mjs" }
+  - id: e2e
+    paths: ["e2e/**"]
+    language: python
+    root: e2e
+    checks:
+      - id: syntax
+        level: 0
+        run: python3 -c "import ast,sys; [ast.parse(open(f, 'rb').read(), f) for f in sys.argv[1:]]" {files}
+        select: files
+protected: ["masonry.yaml", "release.yaml"]
+# Opus for the workers too while Vral Altos 2.0 is being built (operator, 25/12/26).
+models:
+  secom: { model: claude-opus-5-6, effort: medium }
+  worker: { model: claude-opus-5-6, effort: medium }
+  verifier: { model: claude-opus-5-6, effort: medium }
+compactAt: 150000
+runner: [forge, run]

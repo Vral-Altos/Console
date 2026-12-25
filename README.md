@@ -70,7 +70,7 @@ and `firestore.rules`, which must list the same accounts).
 ## Develop
 
 ```sh
-flutter pub get && dart run build_runner build -d
+forge deps && dart run build_runner build -d      # packages, with the meshes beside this repository (Ironforge/forge/README.md)
 flutter analyze && flutter test
 cd rules_tests && npm install && npm test   # needs the Firestore emulator on :8086
 npm run test:storage   # needs the Storage emulator on :9199 (firebase-tools on Java 21):
@@ -102,7 +102,7 @@ Closing a test conversation writes a journal entry into the real agent's
 ## Deploy
 
 ```sh
-flutter clean && flutter pub get && dart run build_runner build -d   # after adding plugins: a cached build can miss them
+flutter clean && forge deps && dart run build_runner build -d   # after adding plugins: a cached build can miss them
 flutter build web --release --dart-define-from-file=.env   # .env: Firebase web config (not committed)
 npx firebase-tools deploy --only firestore,storage,hosting --project vral-altos   # storage: Java 21
 ```

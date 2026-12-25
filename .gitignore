@@ -11,3 +11,8 @@ rules_tests/node_modules/
 .flutter-plugins-dependencies
 firebase-debug.log
 firestore-debug.log
+# Written by `forge deps` (Ironforge).
+pubspec_overrides.yaml
+.deps/
+.masonry/
+.worktrees/
