@@ -78,7 +78,7 @@ class AgentAvatar extends StatelessWidget {
 }
 
 Color agentColor(BuildContext context, String agent) =>
-    VaColors.forName(agent, fixed: const {'genie': 0, 'financier': 1, 'roman': 2, 'sierra': 3, 'rhog': 4});
+    VaColors.forName(agent, fixed: const {'genie': 0, 'financier': 1, 'romeo': 2, 'sierra': 3, 'rhog': 4});
 
 /// Where agents run right now: the Mac while its worker is fresh, else the
 /// cloud.

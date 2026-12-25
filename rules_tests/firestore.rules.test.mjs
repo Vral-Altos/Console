@@ -139,7 +139,7 @@ describe('threads', () => {
     await assertFails(updateDoc(doc(owner(), 'threads/t1'), { title: '' }));
     await assertFails(updateDoc(doc(owner(), 'threads/t1'), { closed: true, title: 'x' }));
     await assertFails(updateDoc(doc(owner(), 'threads/closed'), { closed: false }));
-    await assertFails(updateDoc(doc(owner(), 'threads/t1'), { agent: 'roman' }));
+    await assertFails(updateDoc(doc(owner(), 'threads/t1'), { agent: 'romeo' }));
     await assertFails(updateDoc(doc(owner(), 'threads/t1'), { pinned: 'yes' }));
     await assertFails(updateDoc(doc(stranger(), 'threads/t1'), { title: 'x' }));
     await assertFails(deleteDoc(doc(owner(), 'threads/t1')));
@@ -752,18 +752,18 @@ describe('MCP management', () => {
   };
 
   test('the operator changes an agent\'s MCP setup with an audit entry', async () => {
-    await assertSucceeds(change(owner(), 'roman', 'mcp', 'agent_mcp/roman',
+    await assertSucceeds(change(owner(), 'romeo', 'mcp', 'agent_mcp/romeo',
       { servers: { gh: { type: 'stdio', command: 'npx', env: { T: { secret: 'gh' } } } }, disabledTools: ['va-mesh/post'] }));
-    await assertSucceeds(getDoc(doc(owner(), 'agent_mcp/roman')));
+    await assertSucceeds(getDoc(doc(owner(), 'agent_mcp/romeo')));
   });
 
   test('a change without its audit entry, or with a mismatched one, is refused', async () => {
     const db = owner();
-    await assertFails(setDoc(doc(db, 'agent_mcp/roman'),
+    await assertFails(setDoc(doc(db, 'agent_mcp/romeo'),
       { servers: {}, updatedAt: serverTimestamp(), updatedBy: email, auditId: 'missing' }));
     const b = writeBatch(db);
     b.set(doc(db, 'mcp_audit/x1'), { at: serverTimestamp(), by: email, agent: 'sierra', kind: 'mcp', summary: 'x' });
-    b.set(doc(db, 'agent_mcp/roman'), { servers: {}, updatedAt: serverTimestamp(), updatedBy: email, auditId: 'x1' });
+    b.set(doc(db, 'agent_mcp/romeo'), { servers: {}, updatedAt: serverTimestamp(), updatedBy: email, auditId: 'x1' });
     await assertFails(b.commit());
   });
 
@@ -791,17 +791,17 @@ describe('MCP management', () => {
     await assertFails(deleteDoc(doc(owner(), 'figma_scopes/director-va')));
     const req = { kind: 'figma_browse', query: 'web', status: 'queued', createdAt: serverTimestamp(), by: email };
     await assertSucceeds(setDoc(doc(owner(), 'mcp_requests/f2'), req));
-    await assertSucceeds(setDoc(doc(owner(), 'mcp_requests/f3'), { ...req, kind: 'figma_check', agent: 'roman' }));
+    await assertSucceeds(setDoc(doc(owner(), 'mcp_requests/f3'), { ...req, kind: 'figma_check', agent: 'romeo' }));
   });
 
   test('requests are queued by the operator; health is read-only', async () => {
-    const req = { kind: 'test', agent: 'roman', server: 'gh', status: 'queued', createdAt: serverTimestamp(), by: email };
+    const req = { kind: 'test', agent: 'romeo', server: 'gh', status: 'queued', createdAt: serverTimestamp(), by: email };
     await assertSucceeds(setDoc(doc(owner(), 'mcp_requests/r1'), req));
     await assertFails(setDoc(doc(owner(), 'mcp_requests/r2'), { ...req, status: 'done' }));
     await assertFails(setDoc(doc(owner(), 'mcp_requests/r3'), { ...req, kind: 'shell' }));
     await assertFails(setDoc(doc(stranger(), 'mcp_requests/r4'), req));
-    await assertSucceeds(getDoc(doc(owner(), 'agent_mcp_health/roman')));
-    await assertFails(setDoc(doc(owner(), 'agent_mcp_health/roman'), { servers: {} }));
+    await assertSucceeds(getDoc(doc(owner(), 'agent_mcp_health/romeo')));
+    await assertFails(setDoc(doc(owner(), 'agent_mcp_health/romeo'), { servers: {} }));
   });
 });
 
