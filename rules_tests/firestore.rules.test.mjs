@@ -422,7 +422,7 @@ describe('telemetry', () => {
 
 describe('TUCSON plan', () => {
   const node = (extra = {}) => ({
-    kind: 'task', title: 'Write the brief', notes: '', status: 'planned', priority: 2,
+    model: 6, kind: 'session', title: 'Write the brief', notes: '', status: 'planned', priority: 2,
     startAt: new Date('2026-11-18T02:00:00Z'), endAt: new Date('2026-11-18T03:00:00Z'), dueAt: null,
     createdAt: serverTimestamp(), updatedAt: serverTimestamp(), ...extra,
   });
@@ -433,6 +433,66 @@ describe('TUCSON plan', () => {
   const canvas = (extra = {}) => ({
     name: 'Plan', kind: 'timescale', order: 1, viewX: -120.5, viewY: 0, viewScale: 1, pxPerHour: 60,
     showAllTimed: true, createdAt: serverTimestamp(), updatedAt: serverTimestamp(), ...extra,
+  });
+
+  const bare = { startAt: null, endAt: null };
+
+  test('an app from before the levels of 2.0 writes nothing: no new node, none over a moved one, no old kind', async () => {
+    const db = owner();
+    await env.withSecurityRulesDisabled((c) => setDoc(doc(c.firestore(), 'tucson_plan_nodes/old'), node({ model: 5, kind: 'feature' })));
+    await assertSucceeds(setDoc(doc(db, 'tucson_plan_nodes/moved'), node({ kind: 'deliverable', form: 'feature' })));
+    for (const model of [undefined, 3, 5]) {
+      const n = node({ kind: 'session', ...(model === undefined ? {} : { model }) });
+      if (model === undefined) delete n.model;
+      await assertFails(setDoc(doc(db, 'tucson_plan_nodes/new'), n));
+      await assertFails(setDoc(doc(db, 'tucson_plan_nodes/moved'), n));
+      await assertFails(setDoc(doc(db, 'tucson_plan_nodes/old'), n));
+    }
+    await assertFails(updateDoc(doc(db, 'tucson_plan_nodes/old'), { status: 'done' }));
+    for (const kind of ['feature', 'subtask']) await assertFails(setDoc(doc(db, 'tucson_plan_nodes/k'), node({ kind })));
+  });
+
+  test('only milestones, deliverables, sessions and events have a time or an event', async () => {
+    const db = owner(), event = { source: 'calendar', calendarId: 'primary', eventId: 'e' };
+    for (const kind of ['milestone', 'deliverable', 'session', 'event']) {
+      await assertSucceeds(setDoc(doc(db, `tucson_plan_nodes/${kind}`), node({ kind, ...event })));
+    }
+    for (const kind of ['goal', 'subgoal', 'strategy', 'project', 'stratagem', 'task', 'decision', 'note']) {
+      const ref = doc(db, `tucson_plan_nodes/${kind}`);
+      await assertSucceeds(setDoc(ref, node({ kind, ...bare, dueAt: new Date('2026-12-30') })));
+      await assertFails(setDoc(ref, node({ kind })));
+      await assertFails(updateDoc(ref, { startAt: new Date('2026-12-30') }));
+      await assertFails(updateDoc(ref, event));
+    }
+  });
+
+  test('Ironforge Sessions, outcomes, forms, references and threads', async () => {
+    const db = owner(), n = (id, d) => setDoc(doc(db, `tucson_plan_nodes/${id}`), node(d));
+    await assertSucceeds(n('i', { executor: 'ironforge' }));
+    await assertSucceeds(n('i2', { executor: 'ironforge', ...bare }));
+    await assertFails(n('i3', { executor: 'ironforge', source: 'calendar', calendarId: 'p', eventId: 'e' }));
+    await assertFails(n('i4', { executor: 'ironforge', kind: 'task', ...bare }));
+    await assertFails(n('i5', { executor: 'someone' }));
+    const outcome = { result: 'partly', text: 'Half', refs: ['soc:abc'], by: 'operator', at: serverTimestamp(), asked: false };
+    await assertSucceeds(n('o', { outcome }));
+    await assertFails(n('o', { outcome: { ...outcome, result: 'great' } }));
+    await assertFails(n('o', { outcome: { ...outcome, by: 'someone' } }));
+    await assertFails(n('o', { outcome: { ...outcome, text: 'x'.repeat(4001) } }));
+    await assertFails(n('o2', { outcome, kind: 'task', ...bare }));
+    await assertSucceeds(n('d', { kind: 'deliverable', form: 'deadline', soc: 'soc:abcdefghijkl', software: true }));
+    await assertFails(n('d', { kind: 'deliverable', form: 'epic' }));
+    await assertFails(n('d2', { form: 'feature' }));
+    await assertFails(n('d3', { soc: 'https://x' }));
+    await assertFails(n('d4', { software: 'yes' }));
+    const threads = { threads: [{ name: 'Home', members: ['area:home', 'project:p'] }] };
+    await assertSucceeds(setDoc(doc(db, 'tucson_plan_settings/threads'), threads));
+    await assertFails(setDoc(doc(db, 'tucson_plan_settings/other'), threads));
+    await assertFails(setDoc(doc(db, 'tucson_plan_settings/threads'), { ...threads, owner: 'x' }));
+    await assertFails(setDoc(doc(stranger(), 'tucson_plan_settings/threads'), threads));
+    await assertFails(getDoc(doc(stranger(), 'tucson_plan_settings/threads')));
+    const rollout = { name: 'Rain', conditions: [], status: 'possible', order: 1 };
+    await assertSucceeds(setDoc(doc(db, 'tucson_plan_rollouts/c'), { ...rollout, contingency: 'soc:abcdefghijkl' }));
+    await assertFails(setDoc(doc(db, 'tucson_plan_rollouts/c'), { ...rollout, contingency: 'x' }));
   });
 
   test('the owner writes, reads and deletes nodes, links, canvases and placements', async () => {
@@ -459,9 +519,8 @@ describe('TUCSON plan', () => {
       googleReminders: [10], googleDefault: true, seriesId: 'abc', remindAt: new Date('2026-12-19T01:00:00Z') })));
     await assertSucceeds(updateDoc(doc(db, 'tucson_plan_nodes/r'), { reminders: [], remindAt: null }));
     // A tab open since before an update can't write an older node over a newer one.
-    await assertSucceeds(setDoc(doc(db, 'tucson_plan_nodes/m'), node({ model: 3, kind: 'session' })));
-    await assertFails(setDoc(doc(db, 'tucson_plan_nodes/m'), node({ kind: 'event' })));
-    await assertSucceeds(setDoc(doc(db, 'tucson_plan_nodes/m'), node({ model: 4, kind: 'task' })));
+    await assertSucceeds(setDoc(doc(db, 'tucson_plan_nodes/m'), node({ model: 7 })));
+    await assertFails(setDoc(doc(db, 'tucson_plan_nodes/m'), node()));
     // Off the schedule, onto the Processing list.
     await assertSucceeds(setDoc(doc(db, 'tucson_plan_processing/a'), { reason: 'unscheduled', detail: '', by: 'operator',
       createdAt: serverTimestamp(), updatedAt: serverTimestamp(), snoozedUntil: null, doneAt: null }));
@@ -873,14 +932,5 @@ describe('Ironforge', () => {
     await assertSucceeds(setDoc(doc(owner(), 'forge_keys/a'), key));
     await assertFails(setDoc(doc(owner(), 'forge_keys/a'), key));
     await assertFails(deleteDoc(doc(owner(), 'forge_keys/a')));
-  });
-
-  test('agent work in the plan has no time and no event', async () => {
-    const node = (extra = {}) => ({ model: 5, kind: 'task', title: 'Build', executor: 'ironforge', startAt: null, endAt: null, ...extra });
-    await assertSucceeds(setDoc(doc(owner(), 'tucson_plan_nodes/w'), node({ dueAt: new Date('2026-12-30') })));
-    await assertFails(setDoc(doc(owner(), 'tucson_plan_nodes/w2'), node({ startAt: new Date('2026-12-30') })));
-    await assertFails(setDoc(doc(owner(), 'tucson_plan_nodes/w3'), node({ kind: 'session', source: 'calendar', calendarId: 'p', eventId: 'e' })));
-    await assertFails(setDoc(doc(owner(), 'tucson_plan_nodes/w4'), node({ executor: 'someone' })));
-    await assertFails(setDoc(doc(owner(), 'tucson_plan_nodes/w'), { model: 4, kind: 'task', title: 'Build' }));
   });
 });

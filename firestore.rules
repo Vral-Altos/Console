@@ -502,13 +502,21 @@ service cloud.firestore {
       return d.keys().hasOnly(['model', 'kind', 'title', 'notes', 'status', 'priority', 'startAt', 'endAt', 'dueAt', 'createdAt', 'updatedAt',
                                'source', 'calendarId', 'eventId', 'link', 'color',
                                'area', 'sequence', 'recurrence', 'pin', 'estMinutes', 'objectives', 'context', 'scheduledEventId',
-                               'reminders', 'googleReminders', 'googleDefault', 'seriesId', 'remindAt', 'rollouts', 'executor'])
-        && d.get('model', 0) is int
-        // Agent work (Ironforge) takes no time in the operator's calendar.
-        && (!('executor' in d) || d.executor == null || (d.executor == 'ironforge'
-            && (!(d.kind in ['task', 'subtask', 'session'])
-                || (d.get('startAt', null) == null && d.get('endAt', null) == null && d.get('eventId', null) == null))))
-        && d.kind in ['goal', 'project', 'milestone', 'feature', 'task', 'subtask', 'session', 'event', 'decision', 'note']
+                               'reminders', 'googleReminders', 'googleDefault', 'seriesId', 'remindAt', 'rollouts', 'executor',
+                               'form', 'soc', 'software', 'outcome'])
+        // A tab from before the levels of Vral Altos 2.0 writes nothing.
+        && d.get('model', 0) is int && d.model >= 6
+        && d.kind in ['goal', 'subgoal', 'strategy', 'project', 'milestone', 'deliverable', 'stratagem', 'task', 'session', 'event', 'decision', 'note']
+        // Only these are on the calendar; a Task has a due date.
+        && (d.kind in ['milestone', 'deliverable', 'session', 'event']
+            || (d.get('startAt', null) == null && d.get('endAt', null) == null && d.get('source', null) == null && d.get('eventId', null) == null))
+        // An Ironforge Session has a planned time, but no Google event.
+        && (d.get('executor', null) == null
+            || (d.executor == 'ironforge' && d.kind == 'session' && d.get('source', null) == null && d.get('eventId', null) == null))
+        && (d.get('form', null) == null || (d.kind == 'deliverable' && d.form in ['deliverable', 'feature', 'deadline']))
+        && (d.get('soc', null) == null || (isShortString(d.soc, 500) && d.soc.matches('^soc:.+$')))
+        && (d.get('software', null) == null || d.software is bool)
+        && (d.get('outcome', null) == null || (d.kind == 'session' && isOutcome(d.outcome)))
         && isText(d.title, 500)
         && isText(d.get('notes', ''), 20000)
         && d.get('status', 'planned') in ['planned', 'active', 'done', 'dropped']
@@ -539,6 +547,16 @@ service cloud.firestore {
         && (d.get('seriesId', null) == null || isShortString(d.seriesId, 1024))
         && (d.get('rollouts', null) == null || (d.rollouts is list && d.rollouts.size() <= 50))
         && isOptionalTime(d, 'remindAt');
+    }
+
+    // What came of a Session: the operator's words, Ironforge's or TUCSON's.
+    function isOutcome(o) {
+      return o is map && o.keys().hasOnly(['result', 'text', 'refs', 'by', 'at', 'asked'])
+        && o.result in ['done', 'partly', 'failed', 'blocked']
+        && isText(o.get('text', ''), 4000)
+        && (o.get('refs', null) == null || (o.refs is list && o.refs.size() <= 50))
+        && o.get('by', 'operator') in ['operator', 'ironforge', 'tucson']
+        && isOptionalTime(o, 'at') && o.get('asked', false) is bool;
     }
 
     function isReminders(v) {
@@ -638,8 +656,9 @@ service cloud.firestore {
     }
 
     function isRollout(d) {
-      return d.keys().hasOnly(['name', 'conditions', 'status', 'order', 'set', 'branchId', 'omits', 'notes', 'by', 'createdAt', 'updatedAt'])
+      return d.keys().hasOnly(['name', 'conditions', 'status', 'order', 'set', 'branchId', 'omits', 'notes', 'contingency', 'by', 'createdAt', 'updatedAt'])
         && isShortString(d.name, 200)
+        && (d.get('contingency', null) == null || (isShortString(d.contingency, 500) && d.contingency.matches('^soc:.+$')))
         && d.conditions is list && d.conditions.size() <= 20
         && d.status in ['possible', 'taken', 'rejected']
         && d.order is number
@@ -649,6 +668,14 @@ service cloud.firestore {
         && isText(d.get('notes', ''), 10000)
         && d.get('by', 'operator') in ['operator', 'tucson']
         && isOptionalTime(d, 'createdAt') && isOptionalTime(d, 'updatedAt');
+    }
+
+    // The Standing Order's threads of work: which run together, named and in order.
+    match /tucson_plan_settings/{id} {
+      allow read, delete: if isOwner();
+      allow create, update: if isOwner() && id == 'threads'
+        && request.resource.data.keys().hasOnly(['threads'])
+        && request.resource.data.threads is list && request.resource.data.threads.size() <= 100;
     }
 
     // Contexts: what a stretch of time is good for (LETR), and when it holds;
