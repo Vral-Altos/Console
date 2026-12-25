@@ -316,6 +316,80 @@ service cloud.firestore {
       allow update, delete: if false;
     }
 
+    // SOC (tools/SOC, README "The store"): the operator reads everything and
+    // edits blocks with the checks its server makes: the version read plus one,
+    // what was there before in `soc_history` in the same batch, no delete, a
+    // frozen revision stays. Each block takes one look-up, and one for each
+    // parent things were put in: at most 20 a batch.
+    function socHistory(call, block) {
+      return getAfter(/databases/$(database)/documents/soc_history/$(call + '.' + block)).data;
+    }
+    function isSocClean(t) {
+      return !t.matches('(?s).*(sk-(ant|proj)-[A-Za-z0-9_-]{16}|AIza[A-Za-z0-9_-]{35}|gh[pousr]_[A-Za-z0-9_]{30}|github_pat_[A-Za-z0-9_]{30}|(AKIA|ASIA)[0-9A-Z]{16}|GOCSPX-|PRIVATE KEY-----).*')
+        && !t.matches('(?s).*\\b[STFGM][0-9]{7}[A-Z]\\b.*');
+    }
+    function isSocBlock(d) {
+      return d.keys().hasOnly(['type', 'parent', 'order', 'text', 'props', 'path', 'page', 'project', 'version', 'links', 'call', 'source', 'createdAt', 'createdBy', 'updatedAt', 'updatedBy', 'archivedAt'])
+        && d.type in ['folder', 'document', 'heading', 'text', 'item', 'todo', 'table', 'quote', 'code', 'divider', 'image', 'entity', 'contingency', 'plan', 'embed']
+        && d.text is string && d.text.size() <= 50000 && isSocClean(d.text)
+        && d.order.matches('^[0-9A-Za-z]{1,200}$') && !d.order.matches('.*0$')
+        && d.props is map && d.links is list && d.links.size() <= 200
+        && d.call.matches('^[a-z][a-z0-9]{11}$')
+        && d.updatedAt == request.time && d.updatedBy == 'operator';
+    }
+    function isSocPlaced(id, d) {
+      let up = getAfter(/databases/$(database)/documents/soc_blocks/$(d.parent)).data;
+      return d.path == up.path.concat([id])
+        && d.page == (up.type in ['document', 'entity', 'contingency'] ? d.parent : up.page)
+        && d.project == up.project
+        && d.parent != 'projects0000'
+        && !('frozen' in up.props) && !('frozen' in d.props)
+        && (up.archivedAt == null || d.archivedAt != null);
+    }
+    match /soc_blocks/{id} {
+      allow read: if isOwner();
+      allow create: if isOwner() && isSocBlock(request.resource.data)
+        && id.matches('^[a-z][a-z0-9]{11}$')
+        && request.resource.data.version == 1
+        && request.resource.data.createdAt == request.time && request.resource.data.createdBy == 'operator'
+        && request.resource.data.source == null && request.resource.data.archivedAt == null
+        && isSocPlaced(id, request.resource.data)
+        && socHistory(request.resource.data.call, id).before == null;
+      allow update: if isOwner() && isSocBlock(request.resource.data)
+        && resource.data.type != 'space' && !('frozen' in resource.data.props)
+        && request.resource.data.version == resource.data.version + 1
+        && request.resource.data.call != resource.data.call
+        && request.resource.data.createdAt == resource.data.createdAt && request.resource.data.createdBy == resource.data.createdBy
+        && request.resource.data.source == resource.data.source
+        && (request.resource.data.archivedAt in [null, request.time] || request.resource.data.archivedAt == resource.data.archivedAt)
+        && (!request.resource.data.diff(resource.data).affectedKeys().hasAny(['parent', 'path', 'page', 'project', 'archivedAt'])
+          || isSocPlaced(id, request.resource.data)
+          || (request.resource.data.parent == resource.data.parent && request.resource.data.path == resource.data.path && request.resource.data.page == resource.data.page
+            && request.resource.data.project == resource.data.project && request.resource.data.archivedAt != null))
+        && socHistory(request.resource.data.call, id).before == resource.data;
+      allow delete: if false;
+    }
+    match /soc_history/{id} {
+      allow read: if isOwner();
+      allow create: if isOwner()
+        && request.resource.data.keys().hasOnly(['call', 'block', 'page', 'before', 'version', 'at', 'by', 'note'])
+        && id == request.resource.data.call + '.' + request.resource.data.block
+        && request.resource.data.by == 'operator' && request.resource.data.at == request.time
+        && request.resource.data.version is int
+        && request.resource.data.get('note', '') is string && request.resource.data.get('note', '').size() <= 300;
+      allow update, delete: if false;
+    }
+    match /soc_settings/{doc} { allow read: if isOwner(); }
+    match /soc_settings/threatcon {
+      allow create, update: if isOwner()
+        && request.resource.data.keys().hasOnly(['level', 'reason', 'about', 'reviewBy', 'by', 'at', 'version', 'call'])
+        && request.resource.data.level is int && request.resource.data.level >= 1 && request.resource.data.level <= 5
+        && isShortString(request.resource.data.reason, 2000) && request.resource.data.about is list
+        && request.resource.data.by == 'operator' && request.resource.data.at == request.time
+        && request.resource.data.version == (resource == null ? 1 : resource.data.version + 1)
+        && socHistory(request.resource.data.call, 'threatcon').before == (resource == null ? null : resource.data);
+    }
+
     // MCP management in Genie (agent_mesh mcp_admin.dart, notion_tools.dart).
     // Every change to an agent's MCP setup or Notion scope is written in one
     // batch with its audit entry (mcp_audit/{auditId}: who, when, what);

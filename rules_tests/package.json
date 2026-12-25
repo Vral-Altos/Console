@@ -3,7 +3,7 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "test": "node --test firestore.rules.test.mjs",
+    "test": "node --test --test-concurrency=1 firestore.rules.test.mjs soc.rules.test.mjs",
     "test:storage": "node --test storage.rules.test.mjs",
     "test:projects": "node --test project_files.rules.test.mjs"
   },
