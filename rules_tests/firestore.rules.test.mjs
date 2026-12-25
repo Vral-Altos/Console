@@ -642,6 +642,20 @@ describe('TUCSON plan', () => {
   });
 });
 
+describe('agent updates', () => {
+  test('the operator reads them and marks one dealt with; nothing else', async () => {
+    await env.withSecurityRulesDisabled((ctx) => setDoc(doc(ctx.firestore(), 'agent_updates/u1'), { from: 'tucson', text: 'x', doneAt: null }));
+    const ref = doc(owner(), 'agent_updates/u1');
+    await assertSucceeds(getDoc(ref));
+    await assertFails(updateDoc(ref, { text: 'y' }));
+    await assertFails(updateDoc(ref, { doneAt: null, text: 'y' }));
+    await assertFails(deleteDoc(ref));
+    await assertFails(setDoc(doc(owner(), 'agent_updates/u2'), { from: 'operator' }));
+    await assertFails(getDoc(doc(stranger(), 'agent_updates/u1')));
+    await assertSucceeds(updateDoc(ref, { doneAt: serverTimestamp() }));
+  });
+});
+
 describe('encephalon', () => {
   test('the operator reads the index; nobody writes it from a client', async () => {
     await assertSucceeds(getDoc(doc(owner(), 'encephalon/plan')));
