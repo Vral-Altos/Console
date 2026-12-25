@@ -104,10 +104,12 @@ service cloud.firestore {
       // Attachments (files in the attachments bucket, storage.rules) and
       // @mentions: at most 10 each; with files the text may be empty.
       allow create: if isOwner()
-        && request.resource.data.keys().hasOnly(['threadId', 'role', 'kind', 'text', 'status', 'createdAt', 'attachments', 'mentions', 'priority'])
+        && request.resource.data.keys().hasOnly(['threadId', 'role', 'kind', 'text', 'status', 'createdAt', 'attachments', 'mentions', 'priority', 'interrupt'])
         && request.resource.data.role == 'operator'
         // "Send now" (⌘↵): runs before the thread's other queued messages.
         && request.resource.data.get('priority', true) == true
+        // "Stop and do this instead": a running turn turns to it at once.
+        && request.resource.data.get('interrupt', true) == true
         && request.resource.data.status == 'queued'
         && request.resource.data.kind in ['turn', 'close']
         && (!('attachments' in request.resource.data) || (request.resource.data.attachments is list
@@ -138,7 +140,12 @@ service cloud.firestore {
         // Move the running turn to another Claude account (agent_mesh reads it).
         || (resource.data.status == 'running'
           && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['switchAccount'])
-          && isShortString(request.resource.data.switchAccount, 64)));
+          && isShortString(request.resource.data.switchAccount, 64))
+        // Have the running turn answer a message that waits for its next step
+        // (its id) at once.
+        || (resource.data.status == 'running'
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['interruptFor'])
+          && isShortString(request.resource.data.interruptFor, 64)));
       allow delete: if false;
 
       // A turn's steps (agent_mesh `StepWriter`): its text, thinking and

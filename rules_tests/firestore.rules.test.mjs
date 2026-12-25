@@ -276,6 +276,17 @@ describe('messages', () => {
     await assertFails(setDoc(doc(owner(), 'messages/p3'), message({ priority: 'yes' })));
   });
 
+  test('the operator interrupts a running turn with a message, or for one that waits', async () => {
+    await assertSucceeds(setDoc(doc(owner(), 'messages/i1'), message({ priority: true, interrupt: true })));
+    await assertFails(setDoc(doc(owner(), 'messages/i2'), message({ interrupt: false })));
+    await assertFails(setDoc(doc(owner(), 'messages/i3'), message({ joins: 'r1' })));
+    await assertSucceeds(updateDoc(doc(owner(), 'messages/r1'), { interruptFor: 'i1' }));
+    await assertFails(updateDoc(doc(owner(), 'messages/r1'), { interruptFor: '' }));
+    await assertFails(updateDoc(doc(owner(), 'messages/r1'), { interruptFor: 'i1', joinedAt: new Date() }));
+    await assertFails(updateDoc(doc(owner(), 'messages/d1'), { interruptFor: 'i1' }));
+    await assertFails(updateDoc(doc(stranger(), 'messages/r1'), { interruptFor: 'i1' }));
+  });
+
   test('a turn\'s steps and the agents\' defaults are read-only', async () => {
     await assertSucceeds(getDoc(doc(owner(), 'messages/r1/steps/s1')));
     await assertSucceeds(getDocs(collection(owner(), 'messages/r1/steps')));
