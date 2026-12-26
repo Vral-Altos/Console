@@ -1,5 +1,7 @@
 # Console: working rules
 
+Open work of this repository is in `CURRENT_TASK.md`, the technical decisions that hold in `DECISIONS.md`: read both, keep both current.
+
 The operator's web front door to Vral Altos (`README.md`), and **the security rules of the platform database and buckets** (`*.rules`), which every app relies on.
 
 - The owner alone may read or write. A change to a rule comes with a test for who may and who may not (`rules_tests/`), and names in the report each app it touches.
