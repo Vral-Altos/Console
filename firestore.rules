@@ -18,6 +18,10 @@ service cloud.firestore {
         && request.auth.token.email == 'siddharth.chitikela@gmail.com';
     }
 
+    function isApprovalId(v) {
+      return v is string && v.matches('^[A-Za-z0-9._-]{1,200}$');
+    }
+
     function isShortString(v, max) {
       return v is string && v.size() > 0 && v.size() <= max;
     }
@@ -114,7 +118,9 @@ service cloud.firestore {
       // Attachments (files in the attachments bucket, storage.rules) and
       // @mentions: at most 10 each; with files the text may be empty.
       allow create: if isOwner()
-        && request.resource.data.keys().hasOnly(['threadId', 'role', 'kind', 'text', 'status', 'createdAt', 'attachments', 'mentions', 'priority', 'interrupt', 'signed'])
+        && request.resource.data.keys().hasOnly(['threadId', 'role', 'kind', 'text', 'status', 'createdAt', 'attachments', 'mentions', 'priority', 'interrupt', 'signed', 'approval'])
+        // A note about an approval names it; it decides nothing.
+        && (!('approval' in request.resource.data) || isApprovalId(request.resource.data.approval))
         // Genie's app signs who typed what; the gate checks it (Ironforge words.dart).
         && (!('signed' in request.resource.data) || isSignedWords(request.resource.data.signed))
         && request.resource.data.role == 'operator'
@@ -340,8 +346,22 @@ service cloud.firestore {
 
     // Ironforge (Ironforge/docs/blueprint.md §5): Genie shows it; only the
     // forge writes it, with IAM. What the operator decides goes through
-    // `approvals` above. Messages to running sessions and the watch loop's
-    // marks are the forge's own.
+    // `approvals` above. The watch loop's marks are the forge's own.
+    // A message the operator leaves a running session about an approval (the
+    // forge's talk.dart reads it): created once, in their own name.
+    match /forge_messages/{id} {
+      allow read: if isOwner();
+      allow create: if isOwner()
+        && request.resource.data.keys().hasOnly(['to', 'from', 'text', 'approval', 'at', 'read'])
+        && request.resource.data.from == 'the operator'
+        && request.resource.data.read == false
+        && isShortString(request.resource.data.text, 20000)
+        && isApprovalId(request.resource.data.approval)
+        && isShortString(request.resource.data.at, 40)
+        && request.resource.data.to is string
+        && exists(/databases/$(database)/documents/forge_sessions/$(request.resource.data.to));
+      allow update, delete: if false;
+    }
     match /forge_projects/{id} { allow read: if isOwner(); allow write: if false; }
     match /forge_sessions/{id} { allow read: if isOwner(); allow write: if false; }
     match /forge_grants/{id} { allow read: if isOwner(); allow write: if false; }

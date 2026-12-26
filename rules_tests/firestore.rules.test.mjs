@@ -916,9 +916,40 @@ describe('Ironforge', () => {
       await assertFails(setDoc(doc(owner(), `${n}/b`), { state: 'ready' }));
       await assertFails(deleteDoc(doc(owner(), `${n}/a`)));
     }
-    for (const n of ['forge_messages', 'forge_watch']) {
-      await assertFails(getDoc(doc(owner(), `${n}/a`)));
-      await assertFails(setDoc(doc(owner(), `${n}/b`), { text: 'hi' }));
+    await assertFails(getDoc(doc(owner(), 'forge_watch/a')));
+    await assertFails(setDoc(doc(owner(), 'forge_watch/b'), { text: 'hi' }));
+  });
+
+  test('about an approval the operator may leave a session one message, in their own name, and change nothing', async () => {
+    await env.withSecurityRulesDisabled(async (c) => {
+      await setDoc(doc(c.firestore(), 'forge_sessions/p.s'), { state: 'running' });
+      await setDoc(doc(c.firestore(), 'forge_messages/theirs'), { to: 'p.s', from: 'director-p', text: 'go', read: false });
+    });
+    const note = { to: 'p.s', from: 'the operator', text: 'Why?', approval: 'a1', at: '2026-01-01T00:00:00Z', read: false };
+    await assertSucceeds(setDoc(doc(owner(), 'forge_messages/n'), note));
+    await assertSucceeds(getDocs(collection(owner(), 'forge_messages')));
+    for (const bad of [{ from: 'director-p' }, { read: true }, { to: 'p.gone' }, { approval: '../x' }, { text: '' }, { more: 1 }]) {
+      await assertFails(setDoc(doc(owner(), 'forge_messages/bad'), { ...note, ...bad }));
+    }
+    const { approval, ...bare } = note;
+    await assertFails(setDoc(doc(owner(), 'forge_messages/bare'), bare));
+    for (const db of [otherAccount(), unverified(), stranger(), anonymous()]) {
+      await assertFails(setDoc(doc(db, 'forge_messages/x'), note));
+      await assertFails(getDoc(doc(db, 'forge_messages/theirs')));
+    }
+    await assertFails(updateDoc(doc(owner(), 'forge_messages/theirs'), { text: 'stop' }));
+    await assertFails(updateDoc(doc(owner(), 'forge_messages/n'), { read: true }));
+    await assertFails(deleteDoc(doc(owner(), 'forge_messages/theirs')));
+  });
+
+  test('a message may name the approval it is about, and only the operator\'s answer changes the request', async () => {
+    await assertSucceeds(setDoc(doc(owner(), 'messages/about'), message({ approval: 'ironforge-start-p.s' })));
+    await assertFails(setDoc(doc(owner(), 'messages/about2'), message({ approval: '../x' })));
+    await assertFails(setDoc(doc(owner(), 'messages/about3'), message({ approval: 7 })));
+    for (const change of [{ thread: 't1' }, { project: 'p' }, { reason: 'r' }, { agent: 'genie' }, { expiresAt: serverTimestamp() }]) {
+      await assertFails(updateDoc(doc(owner(), 'approvals/a1'), change));
+      await assertFails(updateDoc(doc(owner(), 'approvals/a1'), { status: 'approved', decidedAt: serverTimestamp(), ...change }));
+      await assertFails(updateDoc(doc(stranger(), 'approvals/a1'), change));
     }
   });
 
