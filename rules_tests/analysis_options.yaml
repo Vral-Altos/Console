@@ -1,0 +1,4 @@
+# firebase-tools brings Dart templates; `flutter analyze` on the repository must not read packages of npm.
+analyzer:
+  exclude:
+    - node_modules/**

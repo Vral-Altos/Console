@@ -1,25 +1,25 @@
 // Security rules of the attachments bucket (../storage.rules), on the
-// Storage emulator: STORAGE_EMULATOR_PORT (default 9199) on 127.0.0.1.
+// Storage emulator, which loads them for this bucket as firebase.json says:
 //   npm run test:storage
-import { readFile } from 'node:fs/promises';
 import { after, before, beforeEach, describe, test } from 'node:test';
 
 import { assertFails, assertSucceeds, initializeTestEnvironment } from '@firebase/rules-unit-testing';
 import { deleteObject, getBytes, ref, uploadBytes, uploadString } from 'firebase/storage';
 
 const port = Number.parseInt(process.env.STORAGE_EMULATOR_PORT ?? '9199', 10);
+const bucket = 'gs://vral-altos-attachments';
 let env;
 
 const owner = () => env.authenticatedContext('owner', {
   email: 'siddharth.chitikela@gmail.com', email_verified: true,
-}).storage();
+}).storage(bucket);
 const otherAccount = () => env.authenticatedContext('other', {
   email: 'obsidian.infinitum@gmail.com', email_verified: true,
-}).storage();
+}).storage(bucket);
 const unverified = () => env.authenticatedContext('u', {
   email: 'siddharth.chitikela@gmail.com', email_verified: false,
-}).storage();
-const anonymous = () => env.unauthenticatedContext().storage();
+}).storage(bucket);
+const anonymous = () => env.unauthenticatedContext().storage(bucket);
 
 const id = 'abcdefghij0123456789';
 const png = new Uint8Array([137, 80, 78, 71, 1, 2, 3]);
@@ -27,16 +27,15 @@ const png = new Uint8Array([137, 80, 78, 71, 1, 2, 3]);
 before(async () => {
   env = await initializeTestEnvironment({
     projectId: 'demo-va-console',
-    storage: { host: '127.0.0.1', port, rules: await readFile(new URL('../storage.rules', import.meta.url), 'utf8') },
+    storage: { host: '127.0.0.1', port },
   });
 });
 after(() => env.cleanup());
 
 beforeEach(async () => {
-  await env.clearStorage();
   await env.withSecurityRulesDisabled(async (ctx) => {
-    await uploadBytes(ref(ctx.storage(), `attachments/${id}/kept.png`), png);
-    await uploadString(ref(ctx.storage(), 'elsewhere/x.txt'), 'x');
+    await uploadBytes(ref(ctx.storage(bucket), `attachments/${id}/kept.png`), png);
+    await uploadString(ref(ctx.storage(bucket), 'elsewhere/x.txt'), 'x');
   });
 });
 

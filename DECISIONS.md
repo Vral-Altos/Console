@@ -13,3 +13,11 @@ Selectable models and efforts in `firestore.rules` follow VA-Meshes `service_mes
 ## 22/12/26: rules refuse older plan models
 
 A client with an older model version cannot write over a newer node, so old code cannot undo a migration.
+
+## 27/12/26: the Storage rules tests start their own emulator, with firebase.json's buckets
+
+`rules_tests/with_emulator.mjs` starts firebase-tools' Storage emulator with the buckets and rules files of `firebase.json` and `.firebaserc`, and each test file uses its real bucket. So the two files can run at the same time (rules loaded by a test replace those of the whole emulator), and which rules govern which bucket is tested too.
+
+firebase-tools is pinned to 15.40.0: 16 refuses Java 21, which the machines have. The rules runtime jar is never downloaded by the check; a missing one fails it.
+
+`rules_tests/analysis_options.yaml` keeps `flutter analyze` out of `node_modules`: firebase-tools ships Dart templates that do not compile here.
