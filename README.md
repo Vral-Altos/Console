@@ -72,10 +72,16 @@ and `firestore.rules`, which must list the same accounts).
 ```sh
 forge deps && dart run build_runner build -d      # packages, with the meshes beside this repository (Ironforge/forge/README.md)
 flutter analyze && flutter test
-cd rules_tests && npm install && npm test   # needs the Firestore emulator on :8086
-npm run test:storage   # needs the Storage emulator on :9199 (firebase-tools on Java 21):
-#   JAVA_HOME=/opt/homebrew/opt/openjdk@21 npx firebase-tools emulators:start --only storage --project demo-va-console
+cd rules_tests && npm ci
+npm test                # firestore.rules
+npm run test:storage    # storage.rules
+npm run test:projects   # project_files.rules
+npm run test:wrapper    # with_emulator.mjs itself
 ```
+
+The rules tests start their own emulators on free ports (`rules_tests/with_emulator.mjs`), so runs may overlap, and a stopped run takes its
+emulators with it. They need Java 21 as `java` on the PATH and, once per machine, the emulators' jars: in `rules_tests`,
+`npx firebase setup:emulators:firestore` and `npx firebase setup:emulators:storage`.
 
 Debug builds talk to the local emulators only (Auth :9099, Firestore :8080;
 override with `--dart-define=FIRESTORE_EMULATOR_PORT=…`).

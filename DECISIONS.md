@@ -20,6 +20,9 @@ A client with an older model version cannot write over a newer node, so old code
 
 firebase-tools is pinned to 15.40.0: 16 refuses Java 21, which the machines have. The rules runtime jar is never downloaded by the check; a missing one fails it.
 
+The hub and logging emulators, which firebase-tools always starts, get free ports too: on their defaults two runs collide. The emulators stay in
+the wrapper's process group, because Masonry ends a check by killing the group; a stopped wrapper finds what it started by parent process instead.
+
 `rules_tests/analysis_options.yaml` keeps `flutter analyze` out of `node_modules`: firebase-tools ships Dart templates that do not compile here.
 
 ## 27/12/26: an answer closes its question in the same write

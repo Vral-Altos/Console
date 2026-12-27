@@ -5,7 +5,7 @@ Open work of this repository is in `CURRENT_TASK.md`, the technical decisions th
 The operator's web front door to Vral Altos (`README.md`), and **the security rules of the platform database and buckets** (`*.rules`), which every app relies on.
 
 - The owner alone may read or write. A change to a rule comes with a test for who may and who may not (`rules_tests/`), and names in the report each app it touches.
-- Storage rules are tested by hand: `npm run test:storage` and `test:projects` need firebase-tools' Storage emulator and Java 21.
+- In `rules_tests/`: `npm test` (Firestore), `npm run test:storage` and `npm run test:projects` (Storage) start their own emulators; they need Java 21. The `masonry.yaml` check runs `firestore.rules.test.mjs` only: run the others yourself after changing a rule. After changing `with_emulator.mjs`: `npm run test:wrapper`.
 - Models are `freezed`; state in apps is Riverpod. The analyzer reports nothing, infos included.
 
 ## Build and check
