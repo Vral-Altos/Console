@@ -107,5 +107,10 @@ flutter build web --release --dart-define-from-file=.env   # .env: Firebase web 
 npx firebase-tools deploy --only firestore,storage,hosting --project vral-altos   # storage: Java 21
 ```
 
+A rules deploy refuses unless the rules here are `origin/main`'s (`tool/rules.sh ready`), and Genie's deploy refuses while the live ones are not
+(`tool/rules.sh live`): merged rules are live before the app that needs them.
+The rules alone: `--only firestore:platform`. `--only firestore:rules` uploads nothing for a named database and still says "Deploy complete";
+the check after the deploy (`tool/rules.sh live`) then fails.
+
 `firestore.rules` governs the **platform** database only; Financier's rules
 govern `(default)`.

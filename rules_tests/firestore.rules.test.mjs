@@ -953,6 +953,30 @@ describe('Ironforge', () => {
     }
   });
 
+  test('every way a note about an approval is sent: the conversation, a new one, a running session; never a closed one', async () => {
+    const db = owner(), about = { approval: 'ironforge-start-p.s', text: 'About approval ironforge-start-p.s:\n\nWhy?' };
+    await env.withSecurityRulesDisabled(async (c) => {
+      await setDoc(doc(c.firestore(), 'threads/post-ironforge-director-p'), { agent: 'director-p', from: 'ironforge', title: 'P', closed: false });
+      for (const state of ['running', 'verifying', 'ready']) await setDoc(doc(c.firestore(), `forge_sessions/p.${state}`), { state });
+    });
+    await assertSucceeds(setDoc(doc(db, 'messages/there'), message(about)));
+    await assertSucceeds(setDoc(doc(db, 'messages/reports'), message({ ...about, threadId: 'post-ironforge-director-p' })));
+    const opens = (who) => {
+      const batch = writeBatch(who);
+      batch.set(doc(who, 'threads/fresh'), thread({ agent: 'director-p', folder: 'project/p' }));
+      batch.set(doc(who, 'messages/fresh'), message({ ...about, threadId: 'fresh' }));
+      return batch.commit();
+    };
+    await assertFails(opens(stranger()));
+    await assertSucceeds(opens(db));
+    for (const state of ['running', 'verifying', 'ready']) {
+      await assertSucceeds(setDoc(doc(db, `forge_messages/${state}`),
+        { to: `p.${state}`, from: 'the operator', ...about, at: '2026-01-01T00:00:00Z', read: false }));
+    }
+    await assertFails(setDoc(doc(db, 'messages/shut'), message({ ...about, threadId: 'closed' })));
+    await assertFails(setDoc(doc(db, 'messages/answered'), message({ ...about, status: 'done' })));
+  });
+
   test('a yes to a statement carries the passkey\'s signature; a plain one does not', async () => {
     const proof = { key: 'k', data: 'd', client: 'c', signature: 's' };
     const put = (id, d) => env.withSecurityRulesDisabled((c) => setDoc(doc(c.firestore(), `approvals/${id}`), { status: 'pending', action: 'x', ...d }));

@@ -114,13 +114,24 @@ service cloud.firestore {
     // The mailbox: the Console only queues operator messages; replies and
     // status changes come from the workers.
     match /messages/{messageId} {
+      function answersQuestion(messageId) {
+        let d = request.resource.data;
+        return isShortString(d.answers, 200) && d.answers.matches('^[A-Za-z0-9_-]+$')
+          && d.kind == 'turn'
+          && existsAfter(/databases/$(database)/documents/questions/$(d.answers))
+          && getAfter(/databases/$(database)/documents/questions/$(d.answers)).data.answeredWith == messageId
+          && getAfter(/databases/$(database)/documents/questions/$(d.answers)).data.threadId == d.threadId;
+      }
+
       allow read: if isOwner();
       // Attachments (files in the attachments bucket, storage.rules) and
       // @mentions: at most 10 each; with files the text may be empty.
       allow create: if isOwner()
-        && request.resource.data.keys().hasOnly(['threadId', 'role', 'kind', 'text', 'status', 'createdAt', 'attachments', 'mentions', 'priority', 'interrupt', 'signed', 'approval'])
+        && request.resource.data.keys().hasOnly(['threadId', 'role', 'kind', 'text', 'status', 'createdAt', 'attachments', 'mentions', 'priority', 'interrupt', 'signed', 'approval', 'answers'])
         // A note about an approval names it; it decides nothing.
         && (!('approval' in request.resource.data) || isApprovalId(request.resource.data.approval))
+        // An answer closes its question in the same write, or is none.
+        && (!('answers' in request.resource.data) || answersQuestion(messageId))
         // Genie's app signs who typed what; the gate checks it (Ironforge words.dart).
         && (!('signed' in request.resource.data) || isSignedWords(request.resource.data.signed))
         && request.resource.data.role == 'operator'
@@ -171,6 +182,49 @@ service cloud.firestore {
       match /steps/{stepId} {
         allow read: if isOwner();
       }
+    }
+
+    // What agents asked the operator (agent_mesh `OpenQuestions`), with its
+    // state. The workers open, withdraw and replace; the operator answers an
+    // open one, with the message that says it in the same write, or closes
+    // it without an answer. An answer approves nothing.
+    match /questions/{id} {
+      function changes(keys) {
+        return request.resource.data.diff(resource.data).affectedKeys().hasOnly(keys);
+      }
+      function answered() {
+        let d = request.resource.data;
+        let message = /databases/$(database)/documents/messages/$(d.answeredWith);
+        return changes(['status', 'answer', 'answeredWith', 'closedAt'])
+          && d.status == 'answered'
+          && isShortString(d.answer, 20000)
+          && isShortString(d.answeredWith, 200)
+          && !exists(message)
+          && existsAfter(message)
+          && getAfter(message).data.answers == id
+          && getAfter(message).data.threadId == resource.data.threadId
+          && getAfter(message).data.text == d.answer;
+      }
+      allow read: if isOwner();
+      allow update: if isOwner()
+        && resource.data.status == 'open'
+        && request.resource.data.closedAt == request.time
+        && (answered() || (changes(['status', 'closedAt']) && request.resource.data.status == 'dismissed'));
+      allow create, delete: if false;
+    }
+
+    // Which long results of a conversation the operator has read: those
+    // since the first opening, by message id.
+    match /reads/{threadId} {
+      allow read: if isOwner();
+      allow create: if isOwner()
+        && request.resource.data.keys().hasOnly(['since', 'ids'])
+        && request.resource.data.since == request.time
+        && request.resource.data.ids is list && request.resource.data.ids.size() == 0;
+      allow update: if isOwner()
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['ids'])
+        && request.resource.data.ids is list && request.resource.data.ids.size() <= 200;
+      allow delete: if false;
     }
 
     // Each agent's own model and effort, as its workers record them
