@@ -2,7 +2,8 @@
   "firestore": [
     {
       "database": "platform",
-      "rules": "firestore.rules"
+      "rules": "firestore.rules",
+      "predeploy": "bash tool/rules.sh ready"
     }
   ],
   "hosting": {
@@ -61,11 +62,13 @@
   "storage": [
     {
       "target": "attachments",
-      "rules": "storage.rules"
+      "rules": "storage.rules",
+      "predeploy": "bash tool/rules.sh ready"
     },
     {
       "target": "agentstate",
-      "rules": "project_files.rules"
+      "rules": "project_files.rules",
+      "predeploy": "bash tool/rules.sh ready"
     }
   ]
 }
