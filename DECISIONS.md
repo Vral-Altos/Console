@@ -13,3 +13,13 @@ Selectable models and efforts in `firestore.rules` follow VA-Meshes `service_mes
 ## 22/12/26: rules refuse older plan models
 
 A client with an older model version cannot write over a newer node, so old code cannot undo a migration.
+
+## 27/12/26: an answer closes its question in the same write
+
+`questions` (asked by agents, agent_mesh `OpenQuestions`): the app may only answer an open one, together with the new message that names it
+and says the same, or dismiss it; withdrawing and replacing are the workers'. An answer is an ordinary message: it approves nothing.
+
+## 27/12/26: rules are deployed from `origin/main`, and checked after
+
+`--only firestore:platform` (`firestore:rules` silently skips a named database). `tool/rules.sh` refuses a checkout that is behind or
+changed, and compares what is live afterwards; Genie's hosting deploy asks the same first, so no app goes live before its rules.
