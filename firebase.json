@@ -3,7 +3,8 @@
     {
       "database": "platform",
       "rules": "firestore.rules",
-      "predeploy": "bash tool/rules.sh ready"
+      "predeploy": "bash tool/rules.sh ready",
+      "postdeploy": "bash tool/rules.sh live"
     }
   ],
   "hosting": {

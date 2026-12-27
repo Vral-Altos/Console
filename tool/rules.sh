@@ -4,6 +4,8 @@
 #   rules.sh live    before an app's deploy (Genie's firebase.json): fails when the live Firestore rules are not origin/main's,
 #                    so an app is never live before the rules that allow its writes (27/12/26).
 set -euo pipefail
+# The Mac's own `firebase` runs under Rosetta, where Apple's git does not start.
+[ "$(/usr/sbin/sysctl -n sysctl.proc_translated 2>/dev/null || true)" != 1 ] || exec arch -arm64 bash "$0" "$@"
 cd "$(dirname "$0")/.."
 git fetch -q origin main || { echo "rules: origin/main could not be fetched; nothing deployed" >&2; exit 1; }
 main=$(git rev-parse FETCH_HEAD)
