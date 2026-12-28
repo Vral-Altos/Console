@@ -54,6 +54,15 @@ test('an edit needs the next version and what was there before', async () => {
   await assertSucceeds(write({ blockaaaaaaa: { text: 'y' } }));
   await assertFails(write({ blockaaaaaaa: { text: 'z' } }, { call: 'callbbbbbbbb' })); // Rests on version 1; it is 2 now.
 });
+test('the kinds of blocks and what they may look like', async () => {
+  const props = { video: { url: 'https://a.example/v' }, audio: { url: 'https://a.example/a' }, file: { url: 'https://a.example/f', name: 'f', size: 3 }, bookmark: { url: 'https://a.example' }, equation: {}, columns: {}, column: { width: 0.5 }, toc: { color: 'gray' }, embed: { url: 'https://a.example' }, quote: { callout: true, icon: '!', background: 'yellow' } };
+  let n = 0;
+  for (const [type, p] of Object.entries(props)) await assertSucceeds(write(made(`kind${String(n++).padStart(8, '0')}`, { type, props: p }), { call: `callk${String(n).padStart(7, '0')}` }));
+  await assertFails(write(made('kindxxxxxxxx', { type: 'script' })));
+  await assertFails(write(made('kindxxxxxxxx', { props: { color: 'mauve' } })));
+  await assertFails(write(made('kindxxxxxxxx', { props: { background: 'url(x)' } })));
+  for (const url of ['javascript:alert(1)', ' JavaScript:alert(1)', 'data:text/html,x', 3]) await assertFails(write(made('kindxxxxxxxx', { type: 'embed', props: { url } })));
+});
 test('refused: no history, a wrong one, another author, a delete, a frozen block, a space, a secret', async () => {
   await assertFails(write({ blockaaaaaaa: { text: 'y' } }, { history: false }));
   await assertFails(write({ blockaaaaaaa: { text: 'y' } }, { before: { ...seeds.blockaaaaaaa, text: 'never' } }));

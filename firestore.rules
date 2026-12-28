@@ -447,12 +447,19 @@ service cloud.firestore {
       return !t.matches('(?s).*(sk-(ant|proj)-[A-Za-z0-9_-]{16}|AIza[A-Za-z0-9_-]{35}|gh[pousr]_[A-Za-z0-9_]{30}|github_pat_[A-Za-z0-9_]{30}|(AKIA|ASIA)[0-9A-Z]{16}|GOCSPX-|PRIVATE KEY-----).*')
         && !t.matches('(?s).*\\b[STFGM][0-9]{7}[A-Z]\\b.*');
     }
+    // A colour is one of the app's, and an address is never a script.
+    function isSocLook(p) {
+      return p.get('color', 'gray') in ['gray', 'brown', 'orange', 'yellow', 'green', 'blue', 'purple', 'pink', 'red']
+        && p.get('background', 'gray') in ['gray', 'brown', 'orange', 'yellow', 'green', 'blue', 'purple', 'pink', 'red']
+        && p.get('url', '') is string && !p.get('url', '').matches('(?is)\\s*(javascript|data|vbscript):.*');
+    }
     function isSocBlock(d) {
       return d.keys().hasOnly(['type', 'parent', 'order', 'text', 'props', 'path', 'page', 'project', 'version', 'links', 'call', 'source', 'createdAt', 'createdBy', 'updatedAt', 'updatedBy', 'archivedAt'])
-        && d.type in ['folder', 'document', 'heading', 'text', 'item', 'todo', 'table', 'quote', 'code', 'divider', 'image', 'entity', 'contingency', 'plan', 'embed']
+        && d.type in ['folder', 'document', 'heading', 'text', 'item', 'todo', 'table', 'quote', 'code', 'divider', 'image', 'entity', 'contingency', 'plan', 'embed',
+                    'video', 'audio', 'file', 'bookmark', 'equation', 'columns', 'column', 'toc']
         && d.text is string && d.text.size() <= 50000 && isSocClean(d.text)
         && d.order.matches('^[0-9A-Za-z]{1,200}$') && !d.order.matches('.*0$')
-        && d.props is map && d.links is list && d.links.size() <= 200
+        && d.props is map && isSocLook(d.props) && d.links is list && d.links.size() <= 200
         && d.call.matches('^[a-z][a-z0-9]{11}$')
         && d.updatedAt == request.time && d.updatedBy == 'operator';
     }
