@@ -70,6 +70,11 @@
       "target": "agentstate",
       "rules": "project_files.rules",
       "predeploy": "bash tool/rules.sh ready"
+    },
+    {
+      "target": "socfiles",
+      "rules": "soc_files.rules",
+      "predeploy": "bash tool/rules.sh ready"
     }
   ]
 }

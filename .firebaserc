@@ -10,6 +10,9 @@
         ],
         "agentstate": [
           "vral-altos-agent-state"
+        ],
+        "socfiles": [
+          "vral-altos-soc-files"
         ]
       }
     },
@@ -20,6 +23,9 @@
         ],
         "agentstate": [
           "vral-altos-agent-state"
+        ],
+        "socfiles": [
+          "vral-altos-soc-files"
         ]
       }
     }

@@ -1,6 +1,6 @@
 // Runs a command beside emulators of its own, on free ports:
 //   node with_emulator.mjs node --test firestore.rules.test.mjs
-// The Storage tests (storage.rules, project_files.rules) get the Storage emulator, all others Firestore.
+// The Storage tests (storage.rules, project_files.rules, soc_files.rules) get the Storage emulator, all others Firestore.
 // Runs may overlap. A run that is stopped (SIGINT, SIGTERM, SIGHUP) takes everything it started with it.
 // Both need Java 21 and a jar of firebase-tools': `npx firebase setup:emulators:firestore` (or `:storage`).
 import { execFileSync, spawn } from 'node:child_process';
@@ -11,7 +11,7 @@ import { constants, homedir, tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-const STORAGE_TEST = /(^|\/)(storage|project_files)\.rules\.test\.mjs$/;
+const STORAGE_TEST = /(^|\/)(storage|project_files|soc_files)\.rules\.test\.mjs$/;
 const dir = process.env.FIREBASE_EMULATORS_PATH ?? join(homedir(), '.cache/firebase/emulators');
 const root = fileURLToPath(new URL('..', import.meta.url));
 const running = [];

@@ -76,6 +76,7 @@ cd rules_tests && npm ci
 npm test                # firestore.rules
 npm run test:storage    # storage.rules
 npm run test:projects   # project_files.rules
+npm run test:soc-files  # soc_files.rules (SOC's uploads, bucket vral-altos-soc-files)
 npm run test:wrapper    # with_emulator.mjs itself
 ```
 
